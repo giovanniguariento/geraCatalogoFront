@@ -104,7 +104,7 @@ function Fila() {
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
         <Stat label="a produzir na fila" valor={`${fmtKg(data.totalKg)} kg`} />
         <Stat label="tempo estimado" valor={data.totalTempo} />
-        <Stat label="capacidade" valor={`${fmtKg(data.capacidade)} kg/h`} />
+        <CapacidadeStat valor={data.capacidade} onSaved={load} />
         <button className="btn btn-ghost btn-sm" onClick={load} style={{ alignSelf: 'center' }}><Ic name="refresh" />Atualizar</button>
       </div>
 
@@ -169,7 +169,9 @@ function ItemFila({ it, destaque, iniciando, setIniciando, onIniciar }) {
             {it.temSaldo ? `${fmtKg(it.saldo)} / ${fmtKg(it.minimo)} kg` : 'sem saldo lido'}
             {it.produzir > 0 && <> · produzir {fmtKg(it.produzir)} kg · <Ic name="clock" />{it.tempo}</>}
           </div>
-          {it.prioObs && <div style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 3 }}><Ic name="edit" /> comercial: "{it.prioObs}"</div>}
+          {(it.notas || []).map((n) => (
+            <div key={n.id} style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 3 }}><Ic name="edit" /> comercial: "{n.texto}"{n.autor ? ' — ' + n.autor : ''}</div>
+          ))}
         </div>
         <span style={{ fontSize: 11, background: n.bg, color: n.fg, padding: '2px 9px', borderRadius: 999, whiteSpace: 'nowrap' }}>{it.prioridade !== 'normal' ? 'comercial ' + it.prioridade : n.txt}</span>
       </div>
@@ -187,6 +189,34 @@ function ItemFila({ it, destaque, iniciando, setIniciando, onIniciar }) {
           <button className="btn btn-primary btn-sm" onClick={() => onIniciar(it)}><Ic name="check" />Iniciar</button>
           <button className="btn btn-ghost btn-sm" onClick={() => setIniciando(null)}>Cancelar</button>
         </div>
+      )}
+    </div>
+  );
+}
+
+function CapacidadeStat({ valor, onSaved }) {
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState(valor);
+  useEffect(() => { setV(valor); }, [valor]);
+  async function salvar() {
+    try { await api.indCapacidade(v); setEdit(false); toast('Capacidade atualizada'); onSaved && onSaved(); }
+    catch (e) { toast(e.message, 'err'); }
+  }
+  return (
+    <div style={{ flex: 1, minWidth: 110, background: 'var(--surface-2,#f4f6fa)', borderRadius: 10, padding: '10px 14px' }}>
+      <div style={{ fontSize: 12, color: 'var(--ink-soft)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        capacidade
+        {!edit && <button className="btn btn-ghost btn-sm" style={{ padding: 2, height: 'auto' }} title="Editar" onClick={() => setEdit(true)}><Ic name="edit" /></button>}
+      </div>
+      {edit ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
+          <input value={v} onChange={(e) => setV(e.target.value)} inputMode="decimal" autoFocus
+            style={{ width: 60, height: 34, textAlign: 'center', border: '1px solid var(--line-strong)', borderRadius: 6 }} />
+          <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>kg/h</span>
+          <button className="btn btn-primary btn-sm" onClick={salvar}><Ic name="check" /></button>
+        </div>
+      ) : (
+        <div style={{ fontSize: 20, fontWeight: 700 }}>{fmtKg(valor)} kg/h</div>
       )}
     </div>
   );
@@ -325,47 +355,80 @@ function EditorCor({ cor, onClose, onSaved }) {
 }
 
 // ---------------- Prioridade (comercial) ----------------
+const PRIO_COR = { alta: { bg: '#c0322b', fg: '#fff', txt: 'Alta' }, media: { bg: '#e0a92b', fg: '#3d2c00', txt: 'Média' }, normal: { bg: 'var(--surface-2,#eef1f6)', fg: 'var(--ink)', txt: 'Normal' } };
+const fmtData = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+
 function Prioridade() {
   const [cores, setCores] = useState(null);
   function load() { api.indCores().then((r) => setCores(r.cores || [])).catch((e) => toast(e.message, 'err')); }
   useEffect(() => { load(); }, []);
 
-  async function setPrio(c, prioridade) {
-    try { const r = await api.indPrioridade(c.id, { prioridade, obs: c.prioObs || '' }); setCores((arr) => arr.map((x) => x.id === c.id ? r.cor : x)); }
-    catch (e) { toast(e.message, 'err'); }
-  }
-  async function setObs(c, obs) {
-    setCores((arr) => arr.map((x) => x.id === c.id ? { ...x, prioObs: obs } : x));
-  }
-  async function salvarObs(c) {
-    try { await api.indPrioridade(c.id, { prioridade: c.prioridade, obs: c.prioObs || '' }); toast('Observação salva'); }
-    catch (e) { toast(e.message, 'err'); }
-  }
-
+  if (!cores) return <div className="panel" style={{ padding: 16 }}>Carregando…</div>;
   return (
     <>
       <div style={{ fontSize: 13, color: 'var(--ink-soft)', marginBottom: 12, background: 'var(--blue-soft)', padding: '10px 12px', borderRadius: 8 }}>
-        Defina a prioridade quando houver muitos pedidos de uma cor — a produção vê isso refletido na fila.
+        Quando houver muitos pedidos de uma cor, escolha a prioridade, escreva a nota e <b>envie</b>. A produção vê a nota na fila. Você pode enviar quantas quiser.
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 12 }}>
-        {(cores || []).map((c) => (
-          <div key={c.id} className="panel" style={{ padding: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-              <span style={{ width: 28, height: 28, borderRadius: 7, background: c.hex }} />
-              <b style={{ flex: 1 }}>{c.nome}</b>
-            </div>
-            <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-              {['alta', 'media', 'normal'].map((p) => {
-                const on = c.prioridade === p;
-                const cor = p === 'alta' ? { bg: '#c0322b', fg: '#fff' } : p === 'media' ? { bg: '#e0a92b', fg: '#3d2c00' } : { bg: 'var(--surface-2,#eef1f6)', fg: 'var(--ink)' };
-                return <button key={p} onClick={() => setPrio(c, p)} style={{ flex: 1, padding: '7px 0', fontSize: 12, borderRadius: 8, cursor: 'pointer', border: on ? 'none' : '1px solid var(--line)', background: on ? cor.bg : 'transparent', color: on ? cor.fg : 'var(--ink-soft)', fontWeight: on ? 600 : 400, textTransform: 'capitalize' }}>{p === 'media' ? 'média' : p}</button>;
-              })}
-            </div>
-            <input value={c.prioObs || ''} onChange={(e) => setObs(c, e.target.value)} onBlur={() => salvarObs(c)}
-              placeholder="Observação (ex.: pedido grande da loja X)" style={{ width: '100%', height: 38, padding: '0 10px', border: '1px solid var(--line-strong)', borderRadius: 8, fontSize: 13 }} />
-          </div>
-        ))}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))', gap: 12 }}>
+        {cores.map((c) => <CardComercial key={c.id} cor={c} />)}
       </div>
     </>
+  );
+}
+
+function CardComercial({ cor }) {
+  const [prio, setPrio] = useState('alta');
+  const [texto, setTexto] = useState('');
+  const [notas, setNotas] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { api.indNotas(cor.id).then((r) => setNotas(r.notas || [])).catch(() => setNotas([])); }, [cor.id]);
+
+  async function enviar() {
+    if (!texto.trim()) { toast('Escreva a nota antes de enviar.', 'err'); return; }
+    setBusy(true);
+    try { const r = await api.indEnviarNota(cor.id, { prioridade: prio, texto }); setNotas(r.notas || []); setTexto(''); toast('Nota enviada à produção'); }
+    catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }
+  }
+  async function resolver(n) {
+    try { const r = await api.indResolverNota(n.id); setNotas(r.notas || []); }
+    catch (e) { toast(e.message, 'err'); }
+  }
+
+  const ativas = (notas || []).filter((n) => !n.resolvida);
+  return (
+    <div className="panel" style={{ padding: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+        <span style={{ width: 28, height: 28, borderRadius: 7, background: cor.hex }} />
+        <b style={{ flex: 1 }}>{cor.nome}</b>
+        {ativas.length > 0 && <span style={{ fontSize: 11, background: PRIO_COR[cor.prioridade]?.bg, color: PRIO_COR[cor.prioridade]?.fg, padding: '2px 9px', borderRadius: 999 }}>{PRIO_COR[cor.prioridade]?.txt}</span>}
+      </div>
+
+      <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+        {['alta', 'media', 'normal'].map((p) => {
+          const on = prio === p; const cc = PRIO_COR[p];
+          return <button key={p} onClick={() => setPrio(p)} style={{ flex: 1, padding: '7px 0', fontSize: 12, borderRadius: 8, cursor: 'pointer', border: on ? 'none' : '1px solid var(--line)', background: on ? cc.bg : 'transparent', color: on ? cc.fg : 'var(--ink-soft)', fontWeight: on ? 600 : 400 }}>{cc.txt}</button>;
+        })}
+      </div>
+      <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} placeholder="Nota (ex.: pedido grande da loja X - 60 un)"
+        style={{ width: '100%', padding: '8px 10px', border: '1px solid var(--line-strong)', borderRadius: 8, fontSize: 13, resize: 'vertical' }} />
+      <button className="btn btn-primary btn-sm" onClick={enviar} disabled={busy} style={{ marginTop: 8 }}><Ic name="done" />{busy ? 'Enviando…' : 'Enviar nota'}</button>
+
+      {ativas.length > 0 && (
+        <div style={{ marginTop: 12, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+          <div style={{ fontSize: 12, color: 'var(--ink-soft)', marginBottom: 6 }}>Notas enviadas</div>
+          {ativas.map((n) => (
+            <div key={n.id} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '7px 0', borderTop: '1px solid var(--line)' }}>
+              <span style={{ fontSize: 10, background: PRIO_COR[n.prioridade]?.bg, color: PRIO_COR[n.prioridade]?.fg, padding: '2px 7px', borderRadius: 999, whiteSpace: 'nowrap', marginTop: 2 }}>{PRIO_COR[n.prioridade]?.txt}</span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13 }}>{n.texto}</div>
+                <div style={{ fontSize: 11, color: 'var(--ink-faint,#94a3b8)' }}>{fmtData(n.data)}{n.autor ? ' · ' + n.autor : ''}</div>
+              </div>
+              <button className="btn btn-ghost btn-sm" title="Resolver (remove da fila)" onClick={() => resolver(n)}><Ic name="check" /></button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
