@@ -78,6 +78,9 @@ export const api = {
   blingFilamentoRemover: (id) => req('/bling/filamentos/remover', { method: 'POST', body: JSON.stringify({ id }) }),
   blingFilamentoEntrada: ({ id, quantidade, custo, obs }) => req('/bling/filamentos/entrada', { method: 'POST', body: JSON.stringify({ id, quantidade, custo, obs }) }),
   blingFilamentoBalanco: ({ id, quantidade, obs }) => req('/bling/filamentos/balanco', { method: 'POST', body: JSON.stringify({ id, quantidade, obs }) }),
+  blingFilamentoBipar: (codigo, quantidade) => req('/bling/filamentos/bipar', { method: 'POST', body: JSON.stringify({ codigo, quantidade }) }),
+  blingFilamentoBiparDesfazer: (id, quantidade) => req('/bling/filamentos/bipar/desfazer', { method: 'POST', body: JSON.stringify({ id, quantidade }) }),
+  blingFilamentoBiparVincular: (id, codigo, quantidade) => req('/bling/filamentos/bipar/vincular', { method: 'POST', body: JSON.stringify({ id, codigo, quantidade }) }),
   blingDepositos: () => req('/bling/depositos'),
   // Cálculo de produto
   calcConfig: () => req('/calc/config'),

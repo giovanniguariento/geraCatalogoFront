@@ -13,6 +13,212 @@ function saldoInfo(saldo) {
   return { color: 'var(--ink)', badge: null };
 }
 
+// ---- Tela de bipagem (Receber estoque) ----
+function Bipagem({ items, onBack, onAjustarSaldo }) {
+  const [buffer, setBuffer] = useState('');
+  const [proximaQtd, setProximaQtd] = useState(1);
+  const [ultimo, setUltimo] = useState(null);         // { filamento, quantidade } p/ desfazer
+  const [sessao, setSessao] = useState([]);           // [{ id, nome, sku, total }]
+  const [erro, setErro] = useState(null);             // { codigo, quantidade } código não vinculado
+  const [som, setSom] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [vincFiltro, setVincFiltro] = useState('');
+  const inputRef = useRef(null);
+  const acRef = useRef(null);
+
+  // Web Audio API — sons gerados no navegador, sem arquivos
+  function ac() {
+    if (!acRef.current) { try { acRef.current = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
+    return acRef.current;
+  }
+  function tone(freq, dur, type, vol) {
+    if (!som) return;
+    const c = ac(); if (!c) return;
+    if (c.state === 'suspended') { try { c.resume(); } catch {} }
+    const o = c.createOscillator(); const g = c.createGain();
+    o.type = type; o.frequency.value = freq;
+    o.connect(g); g.connect(c.destination);
+    const t = c.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.start(t); o.stop(t + dur + 0.03);
+  }
+  const beepOk = () => tone(880, 0.12, 'sine', 0.25);        // curto e agudo
+  const beepErr = () => { tone(160, 0.3, 'square', 0.2); setTimeout(() => tone(120, 0.3, 'square', 0.2), 120); }; // grave
+
+  const focar = () => { setTimeout(() => { try { inputRef.current && inputRef.current.focus(); } catch {} }, 0); };
+  useEffect(() => { focar(); }, []);
+  // mantém o foco no campo de leitura enquanto não há popup aberto
+  useEffect(() => { if (!erro && !busy) focar(); }, [erro, busy]);
+
+  function registrar(fil, q) {
+    setUltimo({ filamento: fil, quantidade: q });
+    setSessao((arr) => {
+      const i = arr.findIndex((x) => x.id === fil.id);
+      if (i >= 0) { const c = [...arr]; c[i] = { ...c[i], total: c[i].total + q }; return c; }
+      return [{ id: fil.id, nome: fil.nome, sku: fil.sku, total: q }, ...arr];
+    });
+    onAjustarSaldo && onAjustarSaldo(fil.id, q);
+  }
+
+  async function processar(cod) {
+    const codigo = String(cod || '').trim();
+    if (!codigo || busy) return;
+    const qtd = Math.max(1, parseInt(proximaQtd, 10) || 1);
+    setBuffer('');
+    setProximaQtd(1);
+    setBusy(true);
+    try {
+      const r = await api.blingFilamentoBipar(codigo, qtd);
+      if (r && r.encontrado) { beepOk(); registrar(r.filamento, r.quantidade); }
+      else { beepErr(); setVincFiltro(''); setErro({ codigo, quantidade: qtd }); }
+    } catch (e) { beepErr(); toast(e.message, 'err'); }
+    finally { setBusy(false); focar(); }
+  }
+
+  async function desfazer() {
+    if (!ultimo || busy) return;
+    const u = ultimo;
+    setBusy(true);
+    try {
+      await api.blingFilamentoBiparDesfazer(u.filamento.id, u.quantidade);
+      setSessao((arr) => arr.map((x) => x.id === u.filamento.id ? { ...x, total: x.total - u.quantidade } : x).filter((x) => x.total > 0));
+      onAjustarSaldo && onAjustarSaldo(u.filamento.id, -u.quantidade);
+      toast('Último bipe desfeito');
+      setUltimo(null);
+    } catch (e) { toast(e.message, 'err'); }
+    finally { setBusy(false); focar(); }
+  }
+
+  async function vincular(fil) {
+    if (!erro || busy) return;
+    const e = erro;
+    setBusy(true);
+    try {
+      const r = await api.blingFilamentoBiparVincular(fil.id, e.codigo, e.quantidade);
+      beepOk();
+      registrar(r.filamento, r.quantidade);
+      setErro(null);
+      toast(`Código vinculado a ${fil.nome}`);
+    } catch (err) { toast(err.message, 'err'); }
+    finally { setBusy(false); focar(); }
+  }
+
+  const totalRolos = sessao.reduce((s, x) => s + x.total, 0);
+  const vincList = (items || []).filter((i) => {
+    const f = vincFiltro.trim().toLowerCase();
+    if (!f) return true;
+    return (i.nome || '').toLowerCase().includes(f) || (i.sku || '').toLowerCase().includes(f);
+  });
+
+  return (
+    <>
+      <button className="btn btn-ghost btn-sm" style={{ marginBottom: 18 }} onClick={onBack}><Ic name="back" />Voltar ao estoque</button>
+      <div className="page-head">
+        <div>
+          <h1>Receber estoque</h1>
+          <p>Leia o código de barras de cada rolo com a pistola. Cada leitura lança a <b>entrada no Bling</b> na hora.</p>
+        </div>
+        <button className="btn btn-ghost btn-sm" onClick={() => setSom((s) => !s)} title={som ? 'Desligar som' : 'Ligar som'}>
+          <Ic name={som ? 'sound' : 'mute'} />{som ? 'Som ligado' : 'Som desligado'}
+        </button>
+      </div>
+
+      {/* Painel de leitura */}
+      <div className="panel" style={{ padding: 18, marginBottom: 16 }}>
+        <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <div className="field" style={{ width: 120, margin: 0 }}>
+            <label>Quantidade</label>
+            <input type="number" min="1" value={proximaQtd}
+              onChange={(e) => setProximaQtd(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); focar(); } }}
+              style={{ height: 52, textAlign: 'center', fontSize: 22, fontWeight: 700 }} />
+          </div>
+          <div className="field" style={{ flex: 1, minWidth: 220, margin: 0 }}>
+            <label>Bipe aqui <span style={{ color: 'var(--ink-faint,#94a3b8)' }}>(cursor sempre neste campo)</span></label>
+            <input ref={inputRef} value={buffer} disabled={!!erro || busy}
+              onChange={(e) => setBuffer(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); processar(buffer); } }}
+              placeholder="Aguardando leitura…" autoComplete="off" inputMode="none"
+              style={{ height: 52, fontSize: 20, fontFamily: 'var(--mono)', letterSpacing: 1 }} />
+          </div>
+        </div>
+        <div style={{ fontSize: 12.5, color: 'var(--ink-faint,#94a3b8)', marginTop: 10 }}>
+          Só bipar entra <b>1 rolo</b>. Para entrar vários de uma vez, digite a quantidade e bipe — ela vale só para o próximo bipe e volta a 1.
+        </div>
+      </div>
+
+      {/* Último lançamento + desfazer */}
+      {ultimo && (
+        <div className="panel" style={{ padding: '14px 16px', marginBottom: 16, borderColor: '#9fd4bf', background: 'rgba(15,110,86,.06)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <span style={{ width: 34, height: 34, borderRadius: 999, background: '#0f6e56', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Ic name="check" /></span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 600 }}>+{ultimo.quantidade} · {ultimo.filamento.nome}</div>
+            <div style={{ fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--ink-soft)' }}>{ultimo.filamento.sku || '—'} · entrada lançada no Bling</div>
+          </div>
+          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={desfazer}><Ic name="undo" />Desfazer</button>
+        </div>
+      )}
+
+      {/* Lista da sessão */}
+      {sessao.length > 0 && (
+        <div className="panel" style={{ padding: 0, overflow: 'hidden' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid var(--line)' }}>
+            <b>Recebido nesta sessão</b>
+            <span style={{ fontSize: 13, color: 'var(--ink-soft)' }}>{totalRolos} {totalRolos === 1 ? 'rolo' : 'rolos'} · {sessao.length} {sessao.length === 1 ? 'item' : 'itens'}</span>
+          </div>
+          {sessao.map((x) => (
+            <div key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderBottom: '1px solid var(--line)' }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600 }}>{x.nome}</div>
+                <div style={{ fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--ink-soft)' }}>{x.sku || '—'}</div>
+              </div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: '#0f6e56' }}>+{x.total}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {sessao.length === 0 && !ultimo && (
+        <div className="empty"><div className="ic"><Ic name="scan" /></div><h3>Pronto para receber</h3><p>Bipe o primeiro rolo para começar. Cada leitura aparece aqui e já entra no Bling.</p></div>
+      )}
+
+      {/* Popup: código não vinculado */}
+      {erro && (
+        <div className="modal-backdrop" style={{ position: 'fixed', inset: 0, background: 'rgba(16,30,55,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) { setErro(null); } }}>
+          <div className="panel" style={{ background: 'var(--surface,#fff)', maxWidth: 460, width: '100%', padding: 20, maxHeight: '86vh', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+              <span style={{ width: 34, height: 34, borderRadius: 999, background: '#ffe5e5', color: '#c0322b', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Ic name="x" /></span>
+              <h3 style={{ margin: 0 }}>Código não cadastrado</h3>
+            </div>
+            <p style={{ color: 'var(--ink-soft)', fontSize: 13.5, margin: '0 0 4px' }}>
+              O código <b style={{ fontFamily: 'var(--mono)' }}>{erro.codigo}</b> não está vinculado a nenhum filamento. Escolha o filamento para vincular (entra {erro.quantidade} {erro.quantidade === 1 ? 'rolo' : 'rolos'}) ou ignore.
+            </p>
+            <div className="field" style={{ margin: '10px 0' }}>
+              <input value={vincFiltro} onChange={(e) => setVincFiltro(e.target.value)} placeholder="Buscar filamento por nome ou SKU…" autoFocus />
+            </div>
+            <div style={{ overflowY: 'auto', flex: 1, border: '1px solid var(--line)', borderRadius: 8 }}>
+              {vincList.length === 0 && <div style={{ padding: 16, color: 'var(--ink-soft)', fontSize: 13 }}>Nenhum filamento na lista. Adicione-o no estoque primeiro.</div>}
+              {vincList.map((f) => (
+                <button key={f.id} className="ac-item" style={{ width: '100%', textAlign: 'left', border: 'none', borderBottom: '1px solid var(--line)', background: 'transparent', cursor: 'pointer', padding: '10px 12px' }}
+                  disabled={busy} onClick={() => vincular(f)}>
+                  <span className="nm" style={{ fontWeight: 600 }}>{f.nome}</span>
+                  <span className="meta" style={{ display: 'block', fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--ink-soft)' }}>{f.sku || '—'}{f.gtin ? ` · GTIN atual: ${f.gtin}` : ''}</span>
+                </button>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+              <button className="btn btn-ghost" style={{ flex: 1 }} disabled={busy} onClick={() => setErro(null)}>Ignorar</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function Filamentos({ onBack }) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
@@ -20,6 +226,7 @@ export function Filamentos({ onBack }) {
   const [tokenErro, setTokenErro] = useState('');
   const [filter, setFilter] = useState('');
   const [loading, setLoading] = useState(false);
+  const [recebendo, setRecebendo] = useState(false);
 
   // busca no Bling para adicionar
   const [q, setQ] = useState('');
@@ -67,6 +274,10 @@ export function Filamentos({ onBack }) {
     catch (e) { toast(e.message, 'err'); }
   }
 
+  function ajustarSaldo(id, delta) {
+    setItems((arr) => (arr || []).map((f) => f.id === id ? { ...f, saldo: (Number(f.saldo) || 0) + delta } : f));
+  }
+
   function openEntrada(it) { setAction({ id: it.id, type: 'entrada', qty: 1, custo: '' }); }
   function openBalanco(it) { setAction({ id: it.id, type: 'balanco', qty: Math.max(0, Number(it.saldo) || 0) }); }
   function closeAction() { setAction(null); }
@@ -94,6 +305,10 @@ export function Filamentos({ onBack }) {
     return (i.nome || '').toLowerCase().includes(f) || (i.sku || '').toLowerCase().includes(f);
   });
 
+  if (recebendo) {
+    return <Bipagem items={items || []} onBack={() => setRecebendo(false)} onAjustarSaldo={ajustarSaldo} />;
+  }
+
   return (
     <>
       <button className="btn btn-ghost btn-sm" style={{ marginBottom: 18 }} onClick={onBack}><Ic name="back" />Voltar ao painel</button>
@@ -102,7 +317,10 @@ export function Filamentos({ onBack }) {
           <h1>Estoque de Filamentos</h1>
           <p>Saldo atual direto do Bling. Registre a chegada de material com <b>Entrada</b> ou acerte o total contado com <b>Balanço</b>.</p>
         </div>
-        <button className="btn btn-ghost btn-sm" onClick={load} disabled={loading} title="Atualizar saldos"><Ic name="refresh" />{loading ? 'Atualizando…' : 'Atualizar'}</button>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button className="btn btn-primary btn-sm" onClick={() => setRecebendo(true)} title="Receber estoque com leitor de código de barras"><Ic name="scan" />Receber estoque</button>
+          <button className="btn btn-ghost btn-sm" onClick={load} disabled={loading} title="Atualizar saldos"><Ic name="refresh" />{loading ? 'Atualizando…' : 'Atualizar'}</button>
+        </div>
       </div>
 
       {/* Busca / filtro no topo */}
