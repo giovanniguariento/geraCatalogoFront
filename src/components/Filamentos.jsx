@@ -23,8 +23,10 @@ function Bipagem({ items, onBack, onAjustarSaldo }) {
   const [som, setSom] = useState(true);
   const [busy, setBusy] = useState(false);
   const [vincFiltro, setVincFiltro] = useState('');
-  const inputRef = useRef(null);
+  const [manual, setManual] = useState('');       // teste sem pistola
   const acRef = useRef(null);
+  const stateRef = useRef({});                     // valores atuais p/ o listener global
+  const processarRef = useRef(() => {});
 
   // Web Audio API — sons gerados no navegador, sem arquivos
   function ac() {
@@ -47,10 +49,29 @@ function Bipagem({ items, onBack, onAjustarSaldo }) {
   const beepOk = () => tone(880, 0.12, 'sine', 0.25);        // curto e agudo
   const beepErr = () => { tone(160, 0.3, 'square', 0.2); setTimeout(() => tone(120, 0.3, 'square', 0.2), 120); }; // grave
 
-  const focar = () => { setTimeout(() => { try { inputRef.current && inputRef.current.focus(); } catch {} }, 0); };
-  useEffect(() => { focar(); }, []);
-  // mantém o foco no campo de leitura enquanto não há popup aberto
-  useEffect(() => { if (!erro && !busy) focar(); }, [erro, busy]);
+  // A tela inteira "escuta" a pistola (leitor = teclado que digita os dígitos e termina com Enter).
+  // Não precisa clicar em campo nenhum: capturamos as teclas no nível da janela.
+  // Só ignoramos quando o cursor está num campo de digitação (data-nocap) ou o popup está aberto.
+  useEffect(() => {
+    const buf = { s: '', t: 0 };
+    function onKey(e) {
+      const { erro, busy } = stateRef.current;
+      if (erro || busy) return;
+      const ae = document.activeElement;
+      if (ae && ae.getAttribute && ae.getAttribute('data-nocap') === '1') return; // digitando (quantidade/teste)
+      const now = Date.now();
+      if (now - buf.t > 500) buf.s = '';   // pausa longa = leitura nova (ignora teclas soltas)
+      buf.t = now;
+      if (e.key === 'Enter') {
+        const code = buf.s; buf.s = '';
+        if (code) { e.preventDefault(); setBuffer(''); processarRef.current(code); }
+        return;
+      }
+      if (e.key.length === 1) { buf.s += e.key; setBuffer(buf.s); }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   function registrar(fil, q) {
     setUltimo({ filamento: fil, quantidade: q });
@@ -74,7 +95,7 @@ function Bipagem({ items, onBack, onAjustarSaldo }) {
       if (r && r.encontrado) { beepOk(); registrar(r.filamento, r.quantidade); }
       else { beepErr(); setVincFiltro(''); setErro({ codigo, quantidade: qtd }); }
     } catch (e) { beepErr(); toast(e.message, 'err'); }
-    finally { setBusy(false); focar(); }
+    finally { setBusy(false); }
   }
 
   async function desfazer() {
@@ -88,7 +109,7 @@ function Bipagem({ items, onBack, onAjustarSaldo }) {
       toast('Último bipe desfeito');
       setUltimo(null);
     } catch (e) { toast(e.message, 'err'); }
-    finally { setBusy(false); focar(); }
+    finally { setBusy(false); }
   }
 
   async function vincular(fil) {
@@ -102,8 +123,12 @@ function Bipagem({ items, onBack, onAjustarSaldo }) {
       setErro(null);
       toast(`Código vinculado a ${fil.nome}`);
     } catch (err) { toast(err.message, 'err'); }
-    finally { setBusy(false); focar(); }
+    finally { setBusy(false); }
   }
+
+  // mantém refs atualizadas p/ o listener global ler sempre o valor corrente
+  stateRef.current = { erro, busy, proximaQtd };
+  processarRef.current = processar;
 
   const totalRolos = sessao.reduce((s, x) => s + x.total, 0);
   const vincList = (items || []).filter((i) => {
@@ -128,24 +153,40 @@ function Bipagem({ items, onBack, onAjustarSaldo }) {
       {/* Painel de leitura */}
       <div className="panel" style={{ padding: 18, marginBottom: 16 }}>
         <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <div className="field" style={{ width: 120, margin: 0 }}>
-            <label>Quantidade</label>
-            <input type="number" min="1" value={proximaQtd}
-              onChange={(e) => setProximaQtd(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); focar(); } }}
-              style={{ height: 52, textAlign: 'center', fontSize: 22, fontWeight: 700 }} />
+          <div className="field" style={{ width: 160, margin: 0 }}>
+            <label>Quantidade por bipe</label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <button className="btn btn-ghost" style={{ width: 44, height: 52, padding: 0, fontSize: 22 }} onClick={(e) => { e.currentTarget.blur(); setProximaQtd((q) => Math.max(1, (parseInt(q, 10) || 1) - 1)); }}>−</button>
+              <input data-nocap="1" type="number" min="1" value={proximaQtd}
+                onChange={(e) => setProximaQtd(e.target.value)}
+                style={{ width: 60, height: 52, textAlign: 'center', fontSize: 22, fontWeight: 700, border: '1px solid var(--line)', borderRadius: 8 }} />
+              <button className="btn btn-ghost" style={{ width: 44, height: 52, padding: 0, fontSize: 22 }} onClick={(e) => { e.currentTarget.blur(); setProximaQtd((q) => (parseInt(q, 10) || 1) + 1); }}>+</button>
+            </div>
           </div>
-          <div className="field" style={{ flex: 1, minWidth: 220, margin: 0 }}>
-            <label>Bipe aqui <span style={{ color: 'var(--ink-faint,#94a3b8)' }}>(cursor sempre neste campo)</span></label>
-            <input ref={inputRef} value={buffer} disabled={!!erro || busy}
-              onChange={(e) => setBuffer(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); processar(buffer); } }}
-              placeholder="Aguardando leitura…" autoComplete="off" inputMode="none"
-              style={{ height: 52, fontSize: 20, fontFamily: 'var(--mono)', letterSpacing: 1 }} />
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <div style={{ fontSize: 12.5, color: 'var(--ink-soft)', marginBottom: 6 }}>Leitura</div>
+            <div style={{ height: 52, border: '2px dashed ' + (buffer ? '#0f6e56' : 'var(--line)'), borderRadius: 10, display: 'flex', alignItems: 'center', gap: 10, padding: '0 14px', background: 'var(--surface-2,#f8fafc)' }}>
+              <span style={{ width: 10, height: 10, borderRadius: 999, background: erro ? '#c0322b' : '#0f6e56', flexShrink: 0 }} />
+              <span style={{ fontFamily: 'var(--mono)', fontSize: 20, letterSpacing: 1, color: buffer ? 'var(--ink)' : 'var(--ink-faint,#94a3b8)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {busy ? 'Lançando…' : (buffer || (erro ? 'Resolva o código abaixo' : 'Aguardando leitura — pode bipar'))}
+              </span>
+            </div>
           </div>
         </div>
         <div style={{ fontSize: 12.5, color: 'var(--ink-faint,#94a3b8)', marginTop: 10 }}>
-          Só bipar entra <b>1 rolo</b>. Para entrar vários de uma vez, digite a quantidade e bipe — ela vale só para o próximo bipe e volta a 1.
+          Só bipar entra <b>1 rolo</b>. Para entrar vários iguais de uma vez, ajuste a quantidade e bipe — ela vale só para o próximo bipe e volta a 1. <b>Não precisa clicar em nada antes de bipar.</b>
+        </div>
+
+        {/* Testar sem a pistola */}
+        <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--line)', display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <div className="field" style={{ flex: 1, minWidth: 200, margin: 0 }}>
+            <label>Testar sem pistola <span style={{ color: 'var(--ink-faint,#94a3b8)' }}>(digite um código e clique Lançar)</span></label>
+            <input data-nocap="1" value={manual} disabled={!!erro || busy}
+              onChange={(e) => setManual(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); const c = manual; setManual(''); processar(c); } }}
+              placeholder="ex.: 7891234567895" autoComplete="off" />
+          </div>
+          <button className="btn btn-soft" style={{ height: 46 }} disabled={!!erro || busy || !manual.trim()} onClick={() => { const c = manual; setManual(''); processar(c); }}>Lançar</button>
         </div>
       </div>
 
