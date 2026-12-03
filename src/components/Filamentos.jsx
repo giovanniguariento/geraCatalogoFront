@@ -260,6 +260,135 @@ function Bipagem({ items, onBack, onAjustarSaldo }) {
   );
 }
 
+// ---- Tela Organizar (reordenar + imprimir ordem) ----
+function Organizar({ items, onBack, onReordered, onImprimir }) {
+  const [ordem, setOrdem] = useState(items);
+  const [dragId, setDragId] = useState(null);
+  const [salvando, setSalvando] = useState(false);
+  const [pos, setPos] = useState({});        // id -> rascunho do campo de posição
+  const [imprimindo, setImprimindo] = useState(false);
+  const dragFrom = useRef(null);
+  const ordemRef = useRef(items);
+  ordemRef.current = ordem;
+
+  useEffect(() => { setOrdem(items); }, [items]);
+
+  async function persist(arr) {
+    onReordered && onReordered(arr);          // reflete na grade já na hora
+    setSalvando(true);
+    try { await api.blingFilamentoOrdenar(arr.map((x) => x.id)); }
+    catch (e) { toast(e.message, 'err'); }
+    finally { setSalvando(false); }
+  }
+
+  function moverPara(from, to) {
+    if (to < 0 || to >= ordem.length || from === to || from < 0) return ordem;
+    const c = [...ordem]; const [x] = c.splice(from, 1); c.splice(to, 0, x);
+    return c;
+  }
+
+  // arrastar
+  function onDragStart(i, id) { dragFrom.current = i; setDragId(id); }
+  function onDragEnter(i) {
+    if (dragFrom.current == null || dragFrom.current === i) return;
+    setOrdem(moverPara(dragFrom.current, i));
+    dragFrom.current = i;
+  }
+  function onDragEnd() { setDragId(null); dragFrom.current = null; persist(ordemRef.current); }
+
+  // digitar posição
+  function commitPos(id) {
+    const raw = pos[id];
+    setPos((p) => { const c = { ...p }; delete c[id]; return c; });
+    const n = parseInt(raw, 10);
+    if (!n) return;
+    const from = ordem.findIndex((x) => x.id === id);
+    const to = Math.min(ordem.length, Math.max(1, n)) - 1;
+    if (from < 0 || to === from) return;
+    const arr = moverPara(from, to);
+    setOrdem(arr); persist(arr);
+  }
+
+  async function imprimir() {
+    setImprimindo(true);
+    try { await onImprimir(ordem); }
+    catch (e) { toast(e.message, 'err'); }
+    finally { setImprimindo(false); }
+  }
+
+  return (
+    <>
+      <button className="btn btn-ghost btn-sm" style={{ marginBottom: 18 }} onClick={onBack}><Ic name="back" />Voltar ao estoque</button>
+      <div className="page-head">
+        <div>
+          <h1>Organizar ordem</h1>
+          <p>Arraste pela alça <b>⋮⋮</b> para mudar a sequência, ou digite o número da posição e tecle Enter. A ordem salva sozinha.</p>
+        </div>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 12.5, color: 'var(--ink-faint,#94a3b8)', minWidth: 54 }}>{salvando ? 'salvando…' : 'salvo'}</span>
+          <button className="btn btn-soft btn-sm" onClick={imprimir} disabled={imprimindo || !ordem.length}><Ic name="pdf" />{imprimindo ? 'Gerando…' : 'Imprimir ordem'}</button>
+          <button className="btn btn-primary btn-sm" onClick={onBack}><Ic name="check" />Concluir</button>
+        </div>
+      </div>
+
+      {ordem.length === 0 && (
+        <div className="empty"><div className="ic"><Ic name="layers" /></div><h3>Nenhum filamento na lista</h3><p>Adicione filamentos no estoque antes de organizar.</p></div>
+      )}
+
+      {ordem.length > 0 && (
+        <div className="panel" style={{ padding: 0, overflow: 'hidden' }}>
+          {ordem.map((it, i) => {
+            const si = saldoInfo(it.saldo);
+            return (
+              <div key={it.id}
+                draggable
+                onDragStart={() => onDragStart(i, it.id)}
+                onDragEnter={() => onDragEnter(i)}
+                onDragOver={(e) => e.preventDefault()}
+                onDragEnd={onDragEnd}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px',
+                  borderBottom: i < ordem.length - 1 ? '1px solid var(--line)' : 'none',
+                  background: dragId === it.id ? 'var(--surface-2,#eef2f8)' : 'transparent',
+                  boxShadow: dragId === it.id ? '0 8px 20px rgba(16,30,55,.14)' : 'none',
+                  borderRadius: dragId === it.id ? 10 : 0,
+                }}>
+                <span title="Arraste para reordenar" style={{ cursor: 'grab', color: 'var(--ink-faint,#94a3b8)', display: 'flex', flexDirection: 'column', gap: 3, lineHeight: 0, padding: '4px 2px' }}>
+                  <span style={{ width: 16, height: 2, background: 'currentColor', borderRadius: 2 }} />
+                  <span style={{ width: 16, height: 2, background: 'currentColor', borderRadius: 2 }} />
+                  <span style={{ width: 16, height: 2, background: 'currentColor', borderRadius: 2 }} />
+                </span>
+                <input type="number" min="1"
+                  value={(it.id in pos) ? pos[it.id] : String(i + 1)}
+                  onFocus={() => setPos((p) => ({ ...p, [it.id]: String(i + 1) }))}
+                  onChange={(e) => setPos((p) => ({ ...p, [it.id]: e.target.value }))}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
+                  onBlur={() => commitPos(it.id)}
+                  style={{ width: 48, height: 40, textAlign: 'center', fontSize: 17, fontWeight: 700, fontFamily: 'var(--mono)', border: '1px solid var(--line)', borderRadius: 8 }} />
+                <div style={{ width: 40, height: 40, borderRadius: 8, background: 'var(--surface-2,#f1f3f8)', flexShrink: 0, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  {it.image ? <img src={it.image} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Ic name="layers" />}
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.nome}</div>
+                  <div style={{ fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--ink-soft)' }}>{it.sku || '—'}</div>
+                </div>
+                <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: si.color }}>{it.saldo == null ? '—' : it.saldo}</div>
+                  <div style={{ fontSize: 11, color: 'var(--ink-soft)' }}>rolos</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <p style={{ fontSize: 12.5, color: 'var(--ink-faint,#94a3b8)', marginTop: 12 }}>
+        No celular, use o campo de número (arrastar funciona melhor no computador). <b>Imprimir ordem</b> gera um PDF A4 com 2 filamentos por folha, em letras grandes, pra cortar no meio e colar na pilha.
+      </p>
+    </>
+  );
+}
+
 export function Filamentos({ onBack }) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
@@ -268,6 +397,7 @@ export function Filamentos({ onBack }) {
   const [filter, setFilter] = useState('');
   const [loading, setLoading] = useState(false);
   const [recebendo, setRecebendo] = useState(false);
+  const [organizando, setOrganizando] = useState(false);
 
   // busca no Bling para adicionar
   const [q, setQ] = useState('');
@@ -319,6 +449,17 @@ export function Filamentos({ onBack }) {
     setItems((arr) => (arr || []).map((f) => f.id === id ? { ...f, saldo: (Number(f.saldo) || 0) + delta } : f));
   }
 
+  async function imprimirOrdem(lista) {
+    const itens = (lista || items || []).map((f) => ({ nome: f.nome, sku: f.sku }));
+    if (!itens.length) { toast('Nenhum filamento para imprimir', 'err'); return; }
+    const blob = await api.blingFilamentoOrdemPdf(itens);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'ordem-filamentos.pdf';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
   function openEntrada(it) { setAction({ id: it.id, type: 'entrada', qty: 1, custo: '' }); }
   function openBalanco(it) { setAction({ id: it.id, type: 'balanco', qty: Math.max(0, Number(it.saldo) || 0) }); }
   function closeAction() { setAction(null); }
@@ -346,8 +487,14 @@ export function Filamentos({ onBack }) {
     return (i.nome || '').toLowerCase().includes(f) || (i.sku || '').toLowerCase().includes(f);
   });
 
+  const totalRolos = (items || []).reduce((s, f) => s + (Number(f.saldo) || 0), 0);
+  const semSaldo = (items || []).filter((f) => f.saldo == null).length; // saldo não lido ainda
+
   if (recebendo) {
     return <Bipagem items={items || []} onBack={() => setRecebendo(false)} onAjustarSaldo={ajustarSaldo} />;
+  }
+  if (organizando) {
+    return <Organizar items={items || []} onBack={() => setOrganizando(false)} onReordered={(arr) => setItems(arr)} onImprimir={imprimirOrdem} />;
   }
 
   return (
@@ -360,6 +507,7 @@ export function Filamentos({ onBack }) {
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <button className="btn btn-primary btn-sm" onClick={() => setRecebendo(true)} title="Receber estoque com leitor de código de barras"><Ic name="scan" />Receber estoque</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setOrganizando(true)} disabled={!items || !items.length} title="Reordenar e imprimir a ordem"><Ic name="layers" />Organizar</button>
           <button className="btn btn-ghost btn-sm" onClick={load} disabled={loading} title="Atualizar saldos"><Ic name="refresh" />{loading ? 'Atualizando…' : 'Atualizar'}</button>
         </div>
       </div>
@@ -389,6 +537,30 @@ export function Filamentos({ onBack }) {
           </div>
         )}
       </div>
+
+      {items && items.length > 0 && (
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+          <div className="panel" style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ width: 40, height: 40, borderRadius: 10, background: '#e1f0ff', color: '#0f6e56', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Ic name="layers" /></span>
+            <div>
+              <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>Total em estoque</div>
+              <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.1 }}>{totalRolos} <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--ink-soft)' }}>rolos</span></div>
+            </div>
+          </div>
+          <div className="panel" style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ width: 40, height: 40, borderRadius: 10, background: 'var(--surface-2,#f1f3f8)', color: 'var(--ink-soft)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Ic name="tag" /></span>
+            <div>
+              <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>Filamentos cadastrados</div>
+              <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.1 }}>{items.length}</div>
+            </div>
+          </div>
+          {semSaldo > 0 && (
+            <div className="panel" style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, color: 'var(--ink-soft)' }}>
+              {semSaldo} {semSaldo === 1 ? 'filamento com saldo não lido' : 'filamentos com saldo não lido'} — não entram no total
+            </div>
+          )}
+        </div>
+      )}
 
       {error && <div className="empty"><div className="ic"><Ic name="x" /></div><h3>Não foi possível carregar</h3><p>{error}</p></div>}
 

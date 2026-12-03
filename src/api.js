@@ -81,6 +81,16 @@ export const api = {
   blingFilamentoBipar: (codigo, quantidade) => req('/bling/filamentos/bipar', { method: 'POST', body: JSON.stringify({ codigo, quantidade }) }),
   blingFilamentoBiparDesfazer: (id, quantidade) => req('/bling/filamentos/bipar/desfazer', { method: 'POST', body: JSON.stringify({ id, quantidade }) }),
   blingFilamentoBiparVincular: (id, codigo, quantidade) => req('/bling/filamentos/bipar/vincular', { method: 'POST', body: JSON.stringify({ id, codigo, quantidade }) }),
+  blingFilamentoOrdenar: (ids) => req('/bling/filamentos/ordenar', { method: 'POST', body: JSON.stringify({ ids }) }),
+  blingFilamentoOrdemPdf: async (itens) => {
+    const headers = { 'Content-Type': 'application/json' };
+    if (KEY) headers['x-api-key'] = KEY;
+    const tk = getToken(); if (tk) headers['Authorization'] = 'Bearer ' + tk;
+    const r = await fetch(BASE + '/api/bling/filamentos/ordem/pdf', { method: 'POST', headers, body: JSON.stringify({ itens }) });
+    if (r.status === 401) { setToken(''); window.dispatchEvent(new Event('boreal-logout')); throw new Error('Sessão expirada. Faça login novamente.'); }
+    if (!r.ok) { let m = 'Erro ' + r.status; try { const j = await r.json(); m = j.error || m; } catch {} throw new Error(m); }
+    return r.blob();
+  },
   blingDepositos: () => req('/bling/depositos'),
   // Cálculo de produto
   calcConfig: () => req('/calc/config'),
