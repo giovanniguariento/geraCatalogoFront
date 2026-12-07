@@ -127,6 +127,11 @@ export const api = {
   // Logística de Filamentos (3 contas) — busca em segundo plano
   logisticaIniciar: (force) => req('/logistica/iniciar' + (force ? '?force=1' : '')),
   logisticaStatus: (jobId) => req('/logistica/status?jobId=' + encodeURIComponent(jobId)),
+  logisticaConcluir: (payload) => req('/logistica/concluir', { method: 'POST', body: JSON.stringify(payload) }),
+  logisticaDesfazer: (payload) => req('/logistica/desfazer', { method: 'POST', body: JSON.stringify(payload) }),
+  logisticaCores: () => req('/logistica/cores'),
+  logisticaCorAdd: (nome) => req('/logistica/cores', { method: 'POST', body: JSON.stringify({ nome }) }),
+  logisticaCorRemover: (nome) => req('/logistica/cores/remover', { method: 'POST', body: JSON.stringify({ nome }) }),
   // CNAB Itaú
   cnabPagador: () => req('/cnab/pagador'),
   cnabPagadorSet: (p) => req('/cnab/pagador', { method: 'POST', body: JSON.stringify(p) }),

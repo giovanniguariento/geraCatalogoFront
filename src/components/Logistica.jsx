@@ -35,24 +35,29 @@ export function Logistica({ onBack }) {
   const [modal, setModal] = useState(null);     // pedido id aberto no modal
   const [prog, setProg] = useState(null);       // { feito, total } durante a busca
   const vivo = useRef(true);
+  const inflight = useRef(false);               // já existe uma busca/poll rodando?
+  const tok = useRef(0);                         // invalida loops antigos numa busca manual
 
-  function poll(jobId, silent) {
-    if (!vivo.current) return;
+  function poll(jobId, silent, myTok) {
+    if (!vivo.current || myTok !== tok.current) return; // loop obsoleto: para sem mexer no inflight
     api.logisticaStatus(jobId).then((s) => {
-      if (!vivo.current) return;
-      if (s.status === 'running') { if (!silent) setProg(s.progress || null); setTimeout(() => poll(jobId, silent), 1300); }
-      else if (s.status === 'done') { setData(s.data); if (!silent) { setProg(null); setLoading(false); } }
-      else { if (!silent) { setError(s.error || 'Falha na busca'); setProg(null); setLoading(false); } }
-    }).catch((e) => { if (vivo.current && !silent) { setError(e.message); setLoading(false); } });
+      if (!vivo.current || myTok !== tok.current) return;
+      if (s.status === 'running') { if (!silent) setProg(s.progress || null); setTimeout(() => poll(jobId, silent, myTok), 1300); }
+      else if (s.status === 'done') { setData(s.data); if (!silent) { setProg(null); setLoading(false); } inflight.current = false; }
+      else { if (!silent) { setError(s.error || 'Falha na busca'); setProg(null); setLoading(false); } inflight.current = false; }
+    }).catch((e) => { if (myTok === tok.current) inflight.current = false; if (vivo.current && !silent) { setError(e.message); setLoading(false); } });
   }
 
   function load(force, silent) {
-    if (!silent) { setLoading(true); setError(null); setProg(null); }
+    if (silent && inflight.current) return;             // não empilha busca em cima de outra
+    if (!silent) { setLoading(true); setError(null); setProg(null); tok.current++; } // manual cancela loops antigos
+    const myTok = tok.current;
+    inflight.current = true;
     api.logisticaIniciar(force).then((r) => {
-      if (!vivo.current) return;
-      if (r.ready) { setData(r.data); if (!silent) setLoading(false); }
-      else { if (!silent) setProg(r.progress || { feito: 0, total: 0 }); poll(r.jobId, silent); }
-    }).catch((e) => { if (vivo.current && !silent) { setError(e.message); setLoading(false); } });
+      if (!vivo.current || myTok !== tok.current) return;
+      if (r.ready) { setData(r.data); if (!silent) setLoading(false); inflight.current = false; }
+      else { if (!silent) setProg(r.progress || { feito: 0, total: 0 }); poll(r.jobId, silent, myTok); }
+    }).catch((e) => { if (myTok === tok.current) inflight.current = false; if (vivo.current && !silent) { setError(e.message); setLoading(false); } });
   }
   useEffect(() => {
     vivo.current = true; load(false, false);
@@ -61,6 +66,43 @@ export function Logistica({ onBack }) {
   }, []);
 
   const fmtData = (d) => { if (!d) return ''; const s = String(d).slice(0, 10).split('-'); return s.length === 3 ? `${s[2]}/${s[1]}/${s[0]}` : String(d); };
+
+  const [acting, setActing] = useState(false);
+  const [undo, setUndo] = useState(null); // { label, payload }
+  const [coresOpen, setCoresOpen] = useState(false);
+  const [coresList, setCoresList] = useState([]);
+  const [novaCor, setNovaCor] = useState('');
+
+  function abrirCores() { setCoresOpen(true); api.logisticaCores().then((r) => setCoresList(r.cores || [])).catch(() => {}); }
+  async function addCor() {
+    const nome = novaCor.trim(); if (!nome) return;
+    setActing(true);
+    try { const r = await api.logisticaCorAdd(nome); setCoresList(r.cores || []); setNovaCor(''); if (r.data) setData(r.data); toast('Cor adicionada'); }
+    catch (e) { toast(e.message, 'err'); } finally { setActing(false); }
+  }
+  async function remCor(nome) {
+    setActing(true);
+    try { const r = await api.logisticaCorRemover(nome); setCoresList(r.cores || []); if (r.data) setData(r.data); }
+    catch (e) { toast(e.message, 'err'); } finally { setActing(false); }
+  }
+
+  async function concluirCor(c) {
+    setActing(true);
+    const payload = { tipo: 'cor', key: c.key, pedidos: c.pedidos.map((p) => ({ conta: p.conta, id: p.id })) };
+    try { const r = await api.logisticaConcluir(payload); if (r && r.data) setData(r.data); setUndo({ label: c.label, payload }); if (aberta === c.key) setAberta(null); }
+    catch (e) { toast(e.message, 'err'); } finally { setActing(false); }
+  }
+  async function concluirPedido(p) {
+    setActing(true);
+    const payload = { tipo: 'pedido', conta: p.conta, id: p.id };
+    try { const r = await api.logisticaConcluir(payload); if (r && r.data) setData(r.data); setUndo({ label: 'Pedido #' + p.numero, payload }); setModal(null); }
+    catch (e) { toast(e.message, 'err'); } finally { setActing(false); }
+  }
+  async function desfazer() {
+    if (!undo) return; setActing(true);
+    try { const r = await api.logisticaDesfazer(undo.payload); if (r && r.data) setData(r.data); setUndo(null); }
+    catch (e) { toast(e.message, 'err'); } finally { setActing(false); }
+  }
 
   const contas = (data && data.contas) || [];
   const pedidoById = useMemo(() => {
@@ -103,7 +145,10 @@ export function Logistica({ onBack }) {
           <h1>Logística de Filamentos</h1>
           <p>Pedidos em aberto e em andamento das 3 contas. Veja <b>por cor</b> (pegar o material de uma vez) ou <b>por pedido</b> (separar um a um).</p>
         </div>
-        <button className="btn btn-ghost btn-sm" onClick={() => load(true)} disabled={loading} title="Rebuscar nas 3 contas"><Ic name="refresh" />{loading ? 'Buscando…' : 'Atualizar'}</button>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button className="btn btn-ghost btn-sm" onClick={abrirCores} title="Cadastrar cores para o reconhecimento"><Ic name="plus" />Cores</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => load(true, false)} disabled={loading} title="Rebuscar nas 3 contas"><Ic name="refresh" />{loading ? 'Buscando…' : 'Atualizar'}</button>
+        </div>
       </div>
 
       {/* abas */}
@@ -132,6 +177,15 @@ export function Logistica({ onBack }) {
           );
         })}
       </div>
+
+      {/* barra de desfazer */}
+      {undo && (
+        <div className="panel" style={{ padding: '10px 14px', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12, borderColor: '#9fd4bf', background: 'rgba(15,110,86,.06)' }}>
+          <span style={{ width: 30, height: 30, borderRadius: 999, background: '#0f6e56', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Ic name="check" /></span>
+          <div style={{ flex: 1, minWidth: 0 }}><b>Concluído:</b> {undo.label} — saiu da fila</div>
+          <button className="btn btn-ghost btn-sm" disabled={acting} onClick={desfazer}><Ic name="undo" />Desfazer</button>
+        </div>
+      )}
 
       {/* stats */}
       {data && (
@@ -184,6 +238,8 @@ export function Logistica({ onBack }) {
                       {c.contas.map((id) => { const cl = contaCls(id); const nm = (contas.find((x) => x.id === id) || {}).nome || id; return <span key={id} style={{ fontSize: 10.5, padding: '2px 7px', borderRadius: 999, fontWeight: 600, background: cl.bg, color: cl.fg }}>{nm}</span>; })}
                     </div>
                     <div style={{ textAlign: 'right', minWidth: 60 }}><div style={{ fontSize: 20, fontWeight: 800 }}>{c.total}</div><div style={{ fontSize: 11, color: 'var(--ink-soft)' }}>rolos</div></div>
+                    {c.key !== 'semcor' && <button className="btn btn-soft btn-sm" disabled={acting} title="Separei esta cor — tirar da fila"
+                      onClick={(e) => { e.stopPropagation(); concluirCor(c); }}><Ic name="check" />Concluir</button>}
                     <span style={{ color: 'var(--ink-faint,#94a3b8)' }}>{open ? '▾' : '▸'}</span>
                   </div>
                   {open && (
@@ -220,6 +276,8 @@ export function Logistica({ onBack }) {
                 <span style={{ fontSize: 10.5, padding: '2px 7px', borderRadius: 999, fontWeight: 600, background: si.cls.bg, color: si.cls.fg }}>{si.txt}</span>
                 {p.data && <span style={{ fontSize: 12, color: 'var(--ink-soft)', minWidth: 72, textAlign: 'right' }}>{fmtData(p.data)}</span>}
                 <span style={{ fontWeight: 700, minWidth: 64, textAlign: 'right' }}>{p.rolos} <small style={{ fontWeight: 400, color: 'var(--ink-soft)' }}>rolos</small></span>
+                <button className="btn btn-soft btn-sm" disabled={acting} title="Separei este pedido — tirar da fila"
+                  onClick={(e) => { e.stopPropagation(); concluirPedido(p); }}><Ic name="check" />Concluir</button>
                 <span style={{ color: 'var(--ink-faint,#94a3b8)' }}>›</span>
               </div>
             ); })}
@@ -254,8 +312,43 @@ export function Logistica({ onBack }) {
                 ))}
               </div>
             </div>
-            <div style={{ padding: '12px 18px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'flex-end' }}>
+            <div style={{ padding: '12px 18px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <button className="btn btn-ghost" onClick={() => setModal(null)}>Fechar</button>
+              <button className="btn btn-primary" disabled={acting} onClick={() => concluirPedido(ped)}><Ic name="check" />Concluir pedido</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* ===== MODAL CORES ===== */}
+      {coresOpen && (
+        <div onMouseDown={(e) => { if (e.target === e.currentTarget) setCoresOpen(false); }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(16,30,55,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}>
+          <div className="panel" style={{ background: 'var(--surface,#fff)', maxWidth: 460, width: '100%', maxHeight: '86vh', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, padding: '16px 18px', borderBottom: '1px solid var(--line)' }}>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 17 }}>Cores personalizadas</div>
+                <div style={{ fontSize: 12.5, color: 'var(--ink-soft)', marginTop: 2 }}>Cadastre nomes como "Inox V-Silk" para o sistema reconhecer nos pedidos.</div>
+              </div>
+            </div>
+            <div style={{ padding: '16px 18px', overflowY: 'auto' }}>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+                <input value={novaCor} onChange={(e) => setNovaCor(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCor(); } }}
+                  placeholder="Ex.: Inox V-Silk" autoFocus
+                  style={{ flex: 1, height: 42, padding: '0 12px', border: '1px solid var(--line)', borderRadius: 8, fontSize: 15 }} />
+                <button className="btn btn-primary" disabled={acting || !novaCor.trim()} onClick={addCor}><Ic name="plus" />Adicionar</button>
+              </div>
+              {coresList.length === 0
+                ? <div style={{ fontSize: 13, color: 'var(--ink-soft)' }}>Nenhuma cor personalizada ainda. As cores comuns já são reconhecidas automaticamente — cadastre aqui só as que caem em "Sem cor".</div>
+                : coresList.map((nome) => (
+                  <div key={nome} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
+                    <span style={{ fontWeight: 600 }}>{nome}</span>
+                    <button className="btn btn-ghost btn-sm" disabled={acting} onClick={() => remCor(nome)}><Ic name="trash" /></button>
+                  </div>
+                ))}
+            </div>
+            <div style={{ padding: '12px 18px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'flex-end' }}>
+              <button className="btn btn-ghost" onClick={() => setCoresOpen(false)}>Fechar</button>
             </div>
           </div>
         </div>
