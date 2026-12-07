@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Ic } from '../icons.jsx';
 import { toast } from './Toasts.jsx';
@@ -33,12 +33,34 @@ export function Logistica({ onBack }) {
   const [loja, setLoja] = useState('todas');    // 'todas' | conta.id
   const [aberta, setAberta] = useState(null);   // key da cor expandida
   const [modal, setModal] = useState(null);     // pedido id aberto no modal
+  const [prog, setProg] = useState(null);       // { feito, total } durante a busca
+  const vivo = useRef(true);
 
-  function load(force) {
-    setLoading(true); setError(null);
-    api.logistica(force).then(setData).catch((e) => setError(e.message)).finally(() => setLoading(false));
+  function poll(jobId, silent) {
+    if (!vivo.current) return;
+    api.logisticaStatus(jobId).then((s) => {
+      if (!vivo.current) return;
+      if (s.status === 'running') { if (!silent) setProg(s.progress || null); setTimeout(() => poll(jobId, silent), 1300); }
+      else if (s.status === 'done') { setData(s.data); if (!silent) { setProg(null); setLoading(false); } }
+      else { if (!silent) { setError(s.error || 'Falha na busca'); setProg(null); setLoading(false); } }
+    }).catch((e) => { if (vivo.current && !silent) { setError(e.message); setLoading(false); } });
   }
-  useEffect(() => { load(false); }, []);
+
+  function load(force, silent) {
+    if (!silent) { setLoading(true); setError(null); setProg(null); }
+    api.logisticaIniciar(force).then((r) => {
+      if (!vivo.current) return;
+      if (r.ready) { setData(r.data); if (!silent) setLoading(false); }
+      else { if (!silent) setProg(r.progress || { feito: 0, total: 0 }); poll(r.jobId, silent); }
+    }).catch((e) => { if (vivo.current && !silent) { setError(e.message); setLoading(false); } });
+  }
+  useEffect(() => {
+    vivo.current = true; load(false, false);
+    const iv = setInterval(() => { if (vivo.current) load(false, true); }, 120000); // atualiza sozinho a cada 2 min
+    return () => { vivo.current = false; clearInterval(iv); };
+  }, []);
+
+  const fmtData = (d) => { if (!d) return ''; const s = String(d).slice(0, 10).split('-'); return s.length === 3 ? `${s[2]}/${s[1]}/${s[0]}` : String(d); };
 
   const contas = (data && data.contas) || [];
   const pedidoById = useMemo(() => {
@@ -127,7 +149,18 @@ export function Logistica({ onBack }) {
       )}
 
       {error && <div className="empty"><div className="ic"><Ic name="x" /></div><h3>Não foi possível carregar</h3><p>{error}</p></div>}
-      {loading && !data && <div className="empty"><div className="ic"><Ic name="refresh" /></div><h3>Varrendo as 3 contas…</h3><p>A primeira leitura pode levar alguns segundos.</p></div>}
+      {loading && !data && (
+        <div className="empty">
+          <div className="ic"><Ic name="refresh" /></div>
+          <h3>Varrendo as 3 contas…</h3>
+          <p>{prog && prog.total ? `Lendo pedidos: ${prog.feito} de ${prog.total}` : 'Buscando pedidos nas contas…'}</p>
+          {prog && prog.total > 0 && (
+            <div style={{ maxWidth: 320, margin: '12px auto 0', height: 8, borderRadius: 999, background: 'var(--surface-2,#eef2f8)', overflow: 'hidden' }}>
+              <div style={{ height: '100%', width: Math.round((prog.feito / prog.total) * 100) + '%', background: 'var(--blue,#2358e6)', transition: 'width .3s' }} />
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ===== ABA POR COR ===== */}
       {data && aba === 'cor' && (
@@ -185,6 +218,7 @@ export function Logistica({ onBack }) {
                 <span style={{ flex: 1, fontWeight: 600, fontSize: 14, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.cliente || '—'}</span>
                 <span style={{ fontSize: 10.5, padding: '2px 7px', borderRadius: 999, fontWeight: 600, background: cl.bg, color: cl.fg }}>{p.contaNome}</span>
                 <span style={{ fontSize: 10.5, padding: '2px 7px', borderRadius: 999, fontWeight: 600, background: si.cls.bg, color: si.cls.fg }}>{si.txt}</span>
+                {p.data && <span style={{ fontSize: 12, color: 'var(--ink-soft)', minWidth: 72, textAlign: 'right' }}>{fmtData(p.data)}</span>}
                 <span style={{ fontWeight: 700, minWidth: 64, textAlign: 'right' }}>{p.rolos} <small style={{ fontWeight: 400, color: 'var(--ink-soft)' }}>rolos</small></span>
                 <span style={{ color: 'var(--ink-faint,#94a3b8)' }}>›</span>
               </div>
@@ -207,6 +241,7 @@ export function Logistica({ onBack }) {
             <div style={{ padding: '16px 18px', overflowY: 'auto' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, padding: '4px 0' }}><span style={{ color: 'var(--ink-soft)' }}>Cliente</span><span><b>{ped.cliente || '—'}</b></span></div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, padding: '4px 0' }}><span style={{ color: 'var(--ink-soft)' }}>Loja</span><span>{ped.contaNome}</span></div>
+              {ped.data && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, padding: '4px 0' }}><span style={{ color: 'var(--ink-soft)' }}>Data do pedido</span><span>{fmtData(ped.data)}</span></div>}
               {ped.numeroLoja && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, padding: '4px 0' }}><span style={{ color: 'var(--ink-soft)' }}>Nº na loja</span><span style={{ fontFamily: 'var(--mono)' }}>{ped.numeroLoja}</span></div>}
               <div style={{ marginTop: 12, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
                 {ped.itens.map((it, i) => (
