@@ -132,6 +132,7 @@ export const api = {
   logisticaCores: () => req('/logistica/cores'),
   logisticaCorAdd: (nome) => req('/logistica/cores', { method: 'POST', body: JSON.stringify({ nome }) }),
   logisticaCorRemover: (nome) => req('/logistica/cores/remover', { method: 'POST', body: JSON.stringify({ nome }) }),
+  logisticaSituacoes: () => req('/logistica/situacoes'),
   // CNAB Itaú
   cnabPagador: () => req('/cnab/pagador'),
   cnabPagadorSet: (p) => req('/cnab/pagador', { method: 'POST', body: JSON.stringify(p) }),

@@ -79,7 +79,14 @@ export function Logistica({ onBack }) {
   const [coresList, setCoresList] = useState([]);
   const [novaCor, setNovaCor] = useState('');
 
+  // some sozinha em 60s (e reinicia a cada nova conclusão)
+  useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 60000); return () => clearTimeout(t); }, [undo]);
+
   function abrirCores() { setCoresOpen(true); api.logisticaCores().then((r) => setCoresList(r.cores || [])).catch(() => {}); }
+
+  const [sitOpen, setSitOpen] = useState(false);
+  const [sitData, setSitData] = useState(null);
+  function abrirSituacoes() { setSitOpen(true); setSitData(null); api.logisticaSituacoes().then(setSitData).catch((e) => toast(e.message, 'err')); }
   async function addCor() {
     const nome = novaCor.trim(); if (!nome) return;
     setActing(true);
@@ -153,6 +160,7 @@ export function Logistica({ onBack }) {
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <button className="btn btn-ghost btn-sm" onClick={abrirCores} title="Cadastrar cores para o reconhecimento"><Ic name="plus" />Cores</button>
+          <button className="btn btn-ghost btn-sm" onClick={abrirSituacoes} title="Ver os ids de situação de cada conta"><Ic name="gear" />Situações</button>
           <button className="btn btn-ghost btn-sm" onClick={() => load(true, false)} disabled={loading} title="Rebuscar nas 3 contas"><Ic name="refresh" />{loading ? 'Buscando…' : 'Atualizar'}</button>
         </div>
       </div>
@@ -190,6 +198,7 @@ export function Logistica({ onBack }) {
           <span style={{ width: 30, height: 30, borderRadius: 999, background: '#0f6e56', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Ic name="check" /></span>
           <div style={{ flex: 1, minWidth: 0 }}><b>Concluído:</b> {undo.label} — saiu da fila</div>
           <button className="btn btn-ghost btn-sm" disabled={acting} onClick={desfazer}><Ic name="undo" />Desfazer</button>
+          <button className="btn btn-ghost btn-sm" title="Fechar" onClick={() => setUndo(null)} style={{ padding: '6px 9px' }}><Ic name="x" /></button>
         </div>
       )}
 
@@ -355,6 +364,38 @@ export function Logistica({ onBack }) {
             </div>
             <div style={{ padding: '12px 18px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'flex-end' }}>
               <button className="btn btn-ghost" onClick={() => setCoresOpen(false)}>Fechar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===== MODAL SITUAÇÕES ===== */}
+      {sitOpen && (
+        <div onMouseDown={(e) => { if (e.target === e.currentTarget) setSitOpen(false); }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(16,30,55,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}>
+          <div className="panel" style={{ background: 'var(--surface,#fff)', maxWidth: 520, width: '100%', maxHeight: '86vh', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ padding: '16px 18px', borderBottom: '1px solid var(--line)' }}>
+              <div style={{ fontWeight: 700, fontSize: 17 }}>Situações por conta</div>
+              <div style={{ fontSize: 12.5, color: 'var(--ink-soft)', marginTop: 2 }}>Use para achar o id do "Atendido" em cada Bling (ordenado pelos mais usados).</div>
+            </div>
+            <div style={{ padding: '14px 18px', overflowY: 'auto' }}>
+              {!sitData && <div style={{ fontSize: 13, color: 'var(--ink-soft)' }}>Carregando…</div>}
+              {sitData && sitData.contas.map((c) => (
+                <div key={c.id} style={{ marginBottom: 16 }}>
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>{c.nome} {!c.connected && <span style={{ fontSize: 12, color: 'var(--ink-faint,#94a3b8)' }}>(não conectada)</span>}</div>
+                  {c.situacoes.length === 0 && c.connected && <div style={{ fontSize: 12.5, color: 'var(--ink-soft)' }}>Nenhuma situação encontrada.</div>}
+                  {c.situacoes.map((s) => (
+                    <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '5px 0', borderBottom: '1px solid var(--line)', fontSize: 13.5 }}>
+                      <span style={{ fontFamily: 'var(--mono)', fontWeight: 700, minWidth: 46 }}>{s.id}</span>
+                      <span style={{ flex: 1 }}>{s.nome}</span>
+                      <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{s.recentes} recentes</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div style={{ padding: '12px 18px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'flex-end' }}>
+              <button className="btn btn-ghost" onClick={() => setSitOpen(false)}>Fechar</button>
             </div>
           </div>
         </div>
