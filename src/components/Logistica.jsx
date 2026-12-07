@@ -170,7 +170,7 @@ export function Logistica({ onBack }) {
             <button key={c.id} onClick={() => setLoja(c.id)} disabled={off}
               title={off ? 'Conta não conectada' : ''}
               style={{ padding: '7px 14px', borderRadius: 999, border: '1px solid ' + (on ? 'var(--ink)' : 'var(--line)'),
-                background: on ? 'var(--ink)' : 'var(--surface,#fff)', color: on ? '#fff' : (off ? 'var(--ink-faint,#94a3b8)' : 'var(--ink-soft)'),
+                background: on ? 'var(--ink)' : 'var(--surface,#fff)', color: on ? 'var(--surface,#fff)' : (off ? 'var(--ink-faint,#94a3b8)' : 'var(--ink-soft)'),
                 fontSize: 13, cursor: off ? 'default' : 'pointer', opacity: off ? 0.6 : 1 }}>
               {c.nome}{off ? ' (off)' : ''}
             </button>
