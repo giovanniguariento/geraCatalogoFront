@@ -25,8 +25,11 @@ const HEX = {
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const corHex = (cor) => HEX[norm(cor)] || null;
 
+// Cache em memória (sobrevive ao sair/voltar da tela, sem recarregar tudo).
+let _cacheData = null;
+
 export function Logistica({ onBack }) {
-  const [data, setData] = useState(null);
+  const [data, setData] = useState(_cacheData);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [aba, setAba] = useState('cor');        // 'cor' | 'pedido'
@@ -60,10 +63,13 @@ export function Logistica({ onBack }) {
     }).catch((e) => { if (myTok === tok.current) inflight.current = false; if (vivo.current && !silent) { setError(e.message); setLoading(false); } });
   }
   useEffect(() => {
-    vivo.current = true; load(false, false);
+    vivo.current = true;
+    load(false, !!_cacheData); // se já temos dados em cache, volta instantâneo e só atualiza em segundo plano
     const iv = setInterval(() => { if (vivo.current) load(false, true); }, 120000); // atualiza sozinho a cada 2 min
     return () => { vivo.current = false; clearInterval(iv); };
   }, []);
+  // mantém o cache em memória sempre que os dados mudam
+  useEffect(() => { if (data) _cacheData = data; }, [data]);
 
   const fmtData = (d) => { if (!d) return ''; const s = String(d).slice(0, 10).split('-'); return s.length === 3 ? `${s[2]}/${s[1]}/${s[0]}` : String(d); };
 
