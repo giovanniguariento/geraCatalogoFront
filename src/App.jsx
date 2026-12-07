@@ -69,12 +69,16 @@ export default function App() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const b = params.get('bling');
-    if (!b) return;
+    const lgg = params.get('blinglgg');
+    const ind = params.get('blingind');
+    if (!b && !lgg && !ind) return;
     setTimeout(() => {
       if (b === 'connected') toast('Bling conectado com sucesso!');
       else if (b === 'error') toast('Não foi possível conectar ao Bling', 'err');
+      if (lgg === 'connected') toast('Bling LGG conectado com sucesso!');
+      if (ind === 'connected') toast('Bling Indústria conectado com sucesso!');
     }, 60);
-    params.delete('bling');
+    params.delete('bling'); params.delete('blinglgg'); params.delete('blingind');
     const qs = params.toString();
     window.history.replaceState({}, '', window.location.pathname + (qs ? '?' + qs : ''));
   }, []);

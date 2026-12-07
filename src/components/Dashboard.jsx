@@ -35,9 +35,11 @@ function Card({ icon, accent, title, desc, meta, onClick, soon }) {
 
 export function Dashboard({ user, can, isAdmin, onCatalogos, onFila, onRelatorio, onZpl, onFilamentos, onCnab, onCalc, onEtiquetas, onClientes, onIndustria, onUsuarios }) {
   const [bling, setBling] = useState(null);
+  const [lgg, setLgg] = useState(null);
   const [nCat, setNCat] = useState(null);
 
   useEffect(() => { api.blingStatus().then(setBling).catch(() => setBling(null)); }, []);
+  useEffect(() => { api.lggStatus().then(setLgg).catch(() => setLgg(null)); }, []);
   useEffect(() => { if (can && can('catalogos')) api.listCatalogs().then((l) => setNCat(l.length)).catch(() => setNCat(null)); }, []);
   const allow = can || (() => true);
 
@@ -61,6 +63,14 @@ export function Dashboard({ user, can, isAdmin, onCatalogos, onFila, onRelatorio
           {bling && bling.configured && !bling.connected && (
             <button className="btn btn-ghost btn-sm" onClick={() => { window.location.href = api.blingConnectUrl(); }}>
               <Ic name="link" />Conectar ao Bling
+            </button>
+          )}
+          {lgg && lgg.connected && (
+            <span className="bling-badge"><Ic name="check" />LGG conectado</span>
+          )}
+          {lgg && lgg.configured && !lgg.connected && (
+            <button className="btn btn-ghost btn-sm" title="Conectar a conta LGG" onClick={() => { window.location.href = api.lggConnectUrl(); }}>
+              <Ic name="link" />Conectar LGG
             </button>
           )}
         </div>
