@@ -33,7 +33,7 @@ function Card({ icon, accent, title, desc, meta, onClick, soon }) {
   );
 }
 
-export function Dashboard({ user, can, isAdmin, onCatalogos, onFila, onRelatorio, onZpl, onFilamentos, onCnab, onCalc, onEtiquetas, onClientes, onIndustria, onUsuarios }) {
+export function Dashboard({ user, can, isAdmin, onCatalogos, onFila, onRelatorio, onZpl, onFilamentos, onCnab, onCalc, onEtiquetas, onClientes, onIndustria, onLogistica, onUsuarios }) {
   const [bling, setBling] = useState(null);
   const [lgg, setLgg] = useState(null);
   const [nCat, setNCat] = useState(null);
@@ -72,6 +72,12 @@ export function Dashboard({ user, can, isAdmin, onCatalogos, onFila, onRelatorio
             <button className="btn btn-ghost btn-sm" title="Conectar a conta LGG" onClick={() => { window.location.href = api.lggConnectUrl(); }}>
               <Ic name="link" />Conectar LGG
             </button>
+          )}
+          {lgg && !lgg.configured && (
+            <span className="bling-badge" style={{ background: '#fdf0d9', color: '#92590b' }}
+              title="Defina BLING_LGG_CLIENT_ID e BLING_LGG_CLIENT_SECRET no Railway e reinicie o backend">
+              <Ic name="link" />LGG não configurada
+            </span>
           )}
         </div>
       </div>
@@ -146,6 +152,13 @@ export function Dashboard({ user, can, isAdmin, onCatalogos, onFila, onRelatorio
           desc="Fila de produção por estoque, receitas de cores e prioridade do comercial."
           meta="produção"
           onClick={onIndustria}
+        />}
+        {allow('logistica') && <Card
+          icon="layers" title="Logística de Filamentos"
+          accent={{ bg: '#e1f0ff', fg: '#1c47b8' }}
+          desc="Pedidos abertos das 3 contas agrupados por cor e por pedido, para separar o material do dia."
+          meta="3 contas"
+          onClick={onLogistica}
         />}
         {isAdmin && <Card
           icon="gear" title="Usuários"

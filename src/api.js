@@ -124,6 +124,8 @@ export const api = {
   // 3º Bling (LGG)
   lggStatus: () => req('/lgg/status'),
   lggConnectUrl: () => BASE + '/bling-lgg/connect?return=' + encodeURIComponent(window.location.origin + window.location.pathname),
+  // Logística de Filamentos (3 contas)
+  logistica: (force) => req('/logistica' + (force ? '?force=1' : '')),
   // CNAB Itaú
   cnabPagador: () => req('/cnab/pagador'),
   cnabPagadorSet: (p) => req('/cnab/pagador', { method: 'POST', body: JSON.stringify(p) }),

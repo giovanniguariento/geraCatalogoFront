@@ -11,6 +11,7 @@ import { Calculadora } from './components/Calculadora.jsx';
 import { Etiquetas } from './components/Etiquetas.jsx';
 import { Clientes } from './components/Clientes.jsx';
 import { Industria } from './components/Industria.jsx';
+import { Logistica } from './components/Logistica.jsx';
 import { Login } from './components/Login.jsx';
 import { Admin } from './components/Admin.jsx';
 import { ToastHost, toast } from './components/Toasts.jsx';
@@ -62,6 +63,7 @@ export default function App() {
   const openEtiquetas = () => setRoute({ screen: 'etiquetas', id: null });
   const openClientes = () => setRoute({ screen: 'clientes', id: null });
   const openIndustria = () => setRoute({ screen: 'industria', id: null });
+  const openLogistica = () => setRoute({ screen: 'logistica', id: null });
   const openUsuarios = () => setRoute({ screen: 'usuarios', id: null });
   const logout = () => { setToken(''); setUser(null); setRoute({ screen: 'dashboard', id: null }); };
 
@@ -89,7 +91,7 @@ export default function App() {
   // proteção: se a rota atual não é permitida, volta ao dashboard
   const guard = {
     catalogos: 'catalogos', editor: 'catalogos', fila: 'fila', relatorio: 'relatorios',
-    zpl: 'zpl', filamentos: 'filamentos', cnab: 'cnab', calc: 'calculadora', etiquetas: 'etiquetas', clientes: 'clientes',
+    zpl: 'zpl', filamentos: 'filamentos', cnab: 'cnab', calc: 'calculadora', etiquetas: 'etiquetas', clientes: 'clientes', logistica: 'logistica',
   };
   const needed = guard[route.screen];
   const usuariosOk = route.screen !== 'usuarios' || isAdmin;
@@ -123,6 +125,7 @@ export default function App() {
             {scr === 'etiquetas' && <span className="here">Gerador de Etiquetas</span>}
             {scr === 'clientes' && <span className="here">Saldo de Clientes</span>}
             {scr === 'industria' && <span className="here">Indústria de Filamentos</span>}
+            {scr === 'logistica' && <span className="here">Logística de Filamentos</span>}
             {scr === 'usuarios' && <span className="here">Usuários</span>}
           </div>
           <button className="theme-toggle" onClick={toggleTheme} title="Alternar tema" aria-label="Alternar tema" style={{ marginLeft: 10 }}>
@@ -135,7 +138,7 @@ export default function App() {
       </div>
 
       <div className="wrap">
-        {scr === 'dashboard' && <Dashboard user={user} can={can} isAdmin={isAdmin} onCatalogos={openCatalogos} onFila={openFila} onRelatorio={openRelatorio} onZpl={openZpl} onFilamentos={openFilamentos} onCnab={openCnab} onCalc={openCalc} onEtiquetas={openEtiquetas} onClientes={openClientes} onIndustria={openIndustria} onUsuarios={openUsuarios} />}
+        {scr === 'dashboard' && <Dashboard user={user} can={can} isAdmin={isAdmin} onCatalogos={openCatalogos} onFila={openFila} onRelatorio={openRelatorio} onZpl={openZpl} onFilamentos={openFilamentos} onCnab={openCnab} onCalc={openCalc} onEtiquetas={openEtiquetas} onClientes={openClientes} onIndustria={openIndustria} onLogistica={openLogistica} onUsuarios={openUsuarios} />}
         {scr === 'catalogos' && <Home onOpen={openEditor} onBack={goDash} />}
         {scr === 'editor' && <Editor catalogId={route.id} onBack={openCatalogos} />}
         {scr === 'relatorio' && <Relatorio onBack={goDash} />}
@@ -147,6 +150,7 @@ export default function App() {
         {scr === 'etiquetas' && <Etiquetas onBack={goDash} />}
         {scr === 'clientes' && <Clientes onBack={goDash} />}
         {scr === 'industria' && <Industria onBack={goDash} can={can} isAdmin={isAdmin} />}
+        {scr === 'logistica' && <Logistica onBack={goDash} />}
         {scr === 'usuarios' && <Admin onBack={goDash} currentUser={user} />}
       </div>
 
