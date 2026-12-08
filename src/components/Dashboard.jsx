@@ -68,6 +68,12 @@ export function Dashboard({ user, can, isAdmin, onCatalogos, onFila, onRelatorio
           {lgg && lgg.connected && (
             <span className="bling-badge"><Ic name="check" />LGG conectado</span>
           )}
+          {lgg && lgg.connected && (
+            <button className="btn btn-ghost btn-sm" title="Refazer a autorização da conta LGG"
+              onClick={() => { window.location.href = api.lggConnectUrl(); }}>
+              <Ic name="link" />Reconectar LGG
+            </button>
+          )}
           {lgg && lgg.configured && !lgg.connected && (
             <button className="btn btn-ghost btn-sm" title="Conectar a conta LGG" onClick={() => { window.location.href = api.lggConnectUrl(); }}>
               <Ic name="link" />Conectar LGG
