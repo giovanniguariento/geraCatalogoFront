@@ -342,6 +342,7 @@ export function Logistica({ onBack }) {
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button className="btn btn-soft btn-sm" disabled={acting} onClick={() => imprimirExpedicao(ped, 'folha')}><Ic name="pdf" />Folha do pedido</button>
                 <button className="btn btn-soft btn-sm" disabled={acting} onClick={() => imprimirExpedicao(ped, 'etiqueta')}><Ic name="tag" />Etiqueta de retirada</button>
+                <button className="btn btn-primary btn-sm" disabled={acting} onClick={() => imprimirExpedicao(ped, 'ambos')}><Ic name="pdf" />As duas juntas</button>
               </div>
             </div>
             <div style={{ padding: '12px 18px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
