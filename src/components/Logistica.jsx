@@ -45,7 +45,7 @@ export function Logistica({ onBack }) {
     if (!vivo.current || myTok !== tok.current) return; // loop obsoleto: para sem mexer no inflight
     api.logisticaStatus(jobId).then((s) => {
       if (!vivo.current || myTok !== tok.current) return;
-      if (s.status === 'running') { if (!silent) setProg(s.progress || null); setTimeout(() => poll(jobId, silent, myTok), 1300); }
+      if (s.status === 'running') { if (!silent) setProg(s.progress || null); setTimeout(() => poll(jobId, silent, myTok), 3000); }
       else if (s.status === 'done') { setData(s.data); if (!silent) { setProg(null); setLoading(false); } inflight.current = false; }
       else { if (!silent) { setError(s.error || 'Falha na busca'); setProg(null); setLoading(false); } inflight.current = false; }
     }).catch((e) => { if (myTok === tok.current) inflight.current = false; if (vivo.current && !silent) { setError(e.message); setLoading(false); } });
@@ -65,7 +65,7 @@ export function Logistica({ onBack }) {
   useEffect(() => {
     vivo.current = true;
     load(false, !!_cacheData); // se já temos dados em cache, volta instantâneo e só atualiza em segundo plano
-    const iv = setInterval(() => { if (vivo.current) load(false, true); }, 120000); // atualiza sozinho a cada 2 min
+    const iv = setInterval(() => { if (vivo.current) load(false, true); }, 300000); // atualiza sozinho a cada 5 min
     return () => { vivo.current = false; clearInterval(iv); };
   }, []);
   // mantém o cache em memória sempre que os dados mudam
@@ -221,9 +221,18 @@ export function Logistica({ onBack }) {
         </div>
       )}
 
-      {contas.some((c) => !c.connected) && (
-        <div className="panel" style={{ padding: '10px 14px', marginBottom: 12, fontSize: 13, color: 'var(--ink-soft)' }}>
-          Contas não conectadas: {contas.filter((c) => !c.connected).map((c) => c.nome).join(', ')} — conecte no painel para incluí-las.
+      {contas.length > 0 && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+          {contas.map((c) => {
+            const ok = c.connected && !c.erro;
+            return (
+              <div key={c.id} className="panel" style={{ padding: '8px 12px', fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 8, borderColor: ok ? 'var(--line)' : '#e6b2ad' }}>
+                <span style={{ width: 8, height: 8, borderRadius: 999, background: ok ? '#0f6e56' : '#c0322b', flexShrink: 0 }} />
+                <b>{c.nome}</b>
+                <span style={{ color: 'var(--ink-soft)' }}>{ok ? `${c.pedidos} ${c.pedidos === 1 ? 'pedido' : 'pedidos'}` : (c.erro || 'não conectada')}</span>
+              </div>
+            );
+          })}
         </div>
       )}
 
