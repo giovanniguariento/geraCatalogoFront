@@ -111,6 +111,16 @@ export function Logistica({ onBack }) {
     try { const r = await api.logisticaConcluir(payload); if (r && r.data) setData(r.data); setUndo({ label: 'Pedido #' + p.numero, payload }); setModal(null); }
     catch (e) { toast(e.message, 'err'); } finally { setActing(false); }
   }
+  async function imprimirExpedicao(p, tipo) {
+    setActing(true);
+    try {
+      const blob = await api.logisticaExpedicaoPdf(p.conta, p.id, tipo);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `${tipo}-${p.numero}.pdf`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch (e) { toast(e.message, 'err'); } finally { setActing(false); }
+  }
   async function desfazer() {
     if (!undo) return; setActing(true);
     try { const r = await api.logisticaDesfazer(undo.payload); if (r && r.data) setData(r.data); setUndo(null); }
@@ -325,6 +335,13 @@ export function Logistica({ onBack }) {
                     <span style={{ fontWeight: 700, fontFamily: 'var(--mono)', whiteSpace: 'nowrap' }}>×{it.qtd}</span>
                   </div>
                 ))}
+              </div>
+            </div>
+            <div style={{ padding: '12px 18px', borderTop: '1px solid var(--line)' }}>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-faint,#94a3b8)', marginBottom: 8 }}>Expedição</div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button className="btn btn-soft btn-sm" disabled={acting} onClick={() => imprimirExpedicao(ped, 'folha')}><Ic name="pdf" />Folha do pedido</button>
+                <button className="btn btn-soft btn-sm" disabled={acting} onClick={() => imprimirExpedicao(ped, 'etiqueta')}><Ic name="tag" />Etiqueta de retirada</button>
               </div>
             </div>
             <div style={{ padding: '12px 18px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>

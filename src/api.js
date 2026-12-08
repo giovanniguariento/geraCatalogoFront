@@ -133,6 +133,15 @@ export const api = {
   logisticaCorAdd: (nome) => req('/logistica/cores', { method: 'POST', body: JSON.stringify({ nome }) }),
   logisticaCorRemover: (nome) => req('/logistica/cores/remover', { method: 'POST', body: JSON.stringify({ nome }) }),
   logisticaSituacoes: () => req('/logistica/situacoes'),
+  logisticaExpedicaoPdf: async (conta, id, tipo) => {
+    const headers = {};
+    if (KEY) headers['x-api-key'] = KEY;
+    const tk = getToken(); if (tk) headers['Authorization'] = 'Bearer ' + tk;
+    const r = await fetch(BASE + '/api/logistica/expedicao/pdf?conta=' + encodeURIComponent(conta) + '&id=' + encodeURIComponent(id) + '&tipo=' + encodeURIComponent(tipo), { headers });
+    if (r.status === 401) { setToken(''); window.dispatchEvent(new Event('boreal-logout')); throw new Error('Sessão expirada. Faça login novamente.'); }
+    if (!r.ok) { let m = 'Erro ' + r.status; try { const j = await r.json(); m = j.error || m; } catch {} throw new Error(m); }
+    return r.blob();
+  },
   // CNAB Itaú
   cnabPagador: () => req('/cnab/pagador'),
   cnabPagadorSet: (p) => req('/cnab/pagador', { method: 'POST', body: JSON.stringify(p) }),
