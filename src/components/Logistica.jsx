@@ -341,8 +341,11 @@ export function Logistica({ onBack }) {
               <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-faint,#94a3b8)', marginBottom: 8 }}>Expedição</div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button className="btn btn-soft btn-sm" disabled={acting} onClick={() => imprimirExpedicao(ped, 'folha')}><Ic name="pdf" />Folha do pedido</button>
+                <button className="btn btn-soft btn-sm" disabled={acting} onClick={() => imprimirExpedicao(ped, 'nota')}><Ic name="pdf" />Nota (DANFE)</button>
                 <button className="btn btn-soft btn-sm" disabled={acting} onClick={() => imprimirExpedicao(ped, 'etiqueta')}><Ic name="tag" />Etiqueta de retirada</button>
                 <button className="btn btn-primary btn-sm" disabled={acting} onClick={() => imprimirExpedicao(ped, 'ambos')}><Ic name="pdf" />As duas juntas</button>
+                <button className="btn btn-ghost btn-sm" disabled={acting} title="Diagnóstico da nota (abre no console)"
+                  onClick={async () => { try { const d = await api.logisticaExpedicaoDiag(ped.conta, ped.id); console.log('DIAG NF', d); toast('Diagnóstico no console (F12)'); } catch (e) { toast(e.message, 'err'); } }}><Ic name="gear" /></button>
               </div>
             </div>
             <div style={{ padding: '12px 18px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>

@@ -142,6 +142,7 @@ export const api = {
     if (!r.ok) { let m = 'Erro ' + r.status; try { const j = await r.json(); m = j.error || m; } catch {} throw new Error(m); }
     return r.blob();
   },
+  logisticaExpedicaoDiag: (conta, id) => req('/logistica/expedicao/diag?conta=' + encodeURIComponent(conta) + '&id=' + encodeURIComponent(id)),
   // CNAB Itaú
   cnabPagador: () => req('/cnab/pagador'),
   cnabPagadorSet: (p) => req('/cnab/pagador', { method: 'POST', body: JSON.stringify(p) }),
