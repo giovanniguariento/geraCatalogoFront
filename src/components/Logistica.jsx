@@ -111,15 +111,23 @@ export function Logistica({ onBack }) {
     try { const r = await api.logisticaConcluir(payload); if (r && r.data) setData(r.data); setUndo({ label: 'Pedido #' + p.numero, payload }); setModal(null); }
     catch (e) { toast(e.message, 'err'); } finally { setActing(false); }
   }
+  async function baixarPdf(p, tipo) {
+    const blob = await api.logisticaExpedicaoPdf(p.conta, p.id, tipo);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = `${tipo}-${p.numero}.pdf`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
   async function imprimirExpedicao(p, tipo) {
+    // DANFE oficial: abre o PDF real do Bling numa aba.
+    if (tipo === 'danfe') {
+      const w = window.open('', '_blank');
+      try { const r = await api.logisticaNotaLink(p.conta, p.id); if (r.temNota && r.link) { if (w) w.location = r.link; } else { if (w) w.close(); toast('Pedido sem nota fiscal', 'err'); } }
+      catch (e) { if (w) w.close(); toast(e.message, 'err'); }
+      return;
+    }
     setActing(true);
-    try {
-      const blob = await api.logisticaExpedicaoPdf(p.conta, p.id, tipo);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a'); a.href = url; a.download = `${tipo}-${p.numero}.pdf`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-    } catch (e) { toast(e.message, 'err'); } finally { setActing(false); }
+    try { await baixarPdf(p, tipo); } catch (e) { toast(e.message, 'err'); } finally { setActing(false); }
   }
   async function desfazer() {
     if (!undo) return; setActing(true);
@@ -230,6 +238,11 @@ export function Logistica({ onBack }) {
                 <span style={{ width: 8, height: 8, borderRadius: 999, background: ok ? '#0f6e56' : '#c0322b', flexShrink: 0 }} />
                 <b>{c.nome}</b>
                 <span style={{ color: 'var(--ink-soft)' }}>{ok ? `${c.pedidos} ${c.pedidos === 1 ? 'pedido' : 'pedidos'}` : (c.erro || 'não conectada')}</span>
+                {ok && c.stats && (c.stats.mascarados || c.stats.fba || c.stats.semFilamento) > 0 && (
+                  <span style={{ color: 'var(--ink-faint,#94a3b8)', fontSize: 11.5 }}>
+                    · de {c.stats.listados} ({[c.stats.mascarados && `${c.stats.mascarados} mascarado`, c.stats.fba && `${c.stats.fba} FBA`, c.stats.semFilamento && `${c.stats.semFilamento} sem filamento`].filter(Boolean).join(' · ')})
+                  </span>
+                )}
               </div>
             );
           })}
@@ -350,9 +363,10 @@ export function Logistica({ onBack }) {
               <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-faint,#94a3b8)', marginBottom: 8 }}>Expedição</div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button className="btn btn-soft btn-sm" disabled={acting} onClick={() => imprimirExpedicao(ped, 'folha')}><Ic name="pdf" />Folha do pedido</button>
-                <button className="btn btn-soft btn-sm" disabled={acting} onClick={() => imprimirExpedicao(ped, 'nota')}><Ic name="pdf" />Nota (DANFE)</button>
+                <button className="btn btn-soft btn-sm" disabled={acting} onClick={() => imprimirExpedicao(ped, 'nota')}><Ic name="pdf" />Nota 10×15</button>
                 <button className="btn btn-soft btn-sm" disabled={acting} onClick={() => imprimirExpedicao(ped, 'etiqueta')}><Ic name="tag" />Etiqueta de retirada</button>
                 <button className="btn btn-primary btn-sm" disabled={acting} onClick={() => imprimirExpedicao(ped, 'ambos')}><Ic name="pdf" />As duas juntas</button>
+                <button className="btn btn-ghost btn-sm" disabled={acting} title="DANFE oficial do Bling (A4), abre em nova aba" onClick={() => imprimirExpedicao(ped, 'danfe')}>DANFE oficial</button>
                 <button className="btn btn-ghost btn-sm" disabled={acting} title="Diagnóstico da nota (abre no console)"
                   onClick={async () => { try { const d = await api.logisticaExpedicaoDiag(ped.conta, ped.id); console.log('DIAG NF', d); toast('Diagnóstico no console (F12)'); } catch (e) { toast(e.message, 'err'); } }}><Ic name="gear" /></button>
               </div>

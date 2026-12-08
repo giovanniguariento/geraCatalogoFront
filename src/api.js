@@ -143,6 +143,7 @@ export const api = {
     return r.blob();
   },
   logisticaExpedicaoDiag: (conta, id) => req('/logistica/expedicao/diag?conta=' + encodeURIComponent(conta) + '&id=' + encodeURIComponent(id)),
+  logisticaNotaLink: (conta, id) => req('/logistica/expedicao/nota-link?conta=' + encodeURIComponent(conta) + '&id=' + encodeURIComponent(id)),
   // CNAB Itaú
   cnabPagador: () => req('/cnab/pagador'),
   cnabPagadorSet: (p) => req('/cnab/pagador', { method: 'POST', body: JSON.stringify(p) }),
