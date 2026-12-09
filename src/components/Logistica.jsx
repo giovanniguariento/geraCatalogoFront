@@ -35,7 +35,12 @@ export function Logistica({ onBack }) {
   const [aba, setAba] = useState('cor');        // 'cor' | 'pedido'
   const [loja, setLoja] = useState('todas');    // 'todas' | conta.id
   const [aberta, setAberta] = useState(null);   // key da cor expandida
-  const [modal, setModal] = useState(null);     // pedido id aberto no modal
+  const [modal, setModal] = useState(null);     // pedido id aberto no modal (fila a separar)
+  const [modalPed, setModalPed] = useState(null); // pedido objeto aberto no modal (ex.: atendidas)
+  const [fonte, setFonte] = useState('separar'); // 'separar' | 'atendidas'
+  const [atend, setAtend] = useState(null);      // { atendidas, dias, contas }
+  const [atendLoading, setAtendLoading] = useState(false);
+  const [buscaAtend, setBuscaAtend] = useState('');
   const [prog, setProg] = useState(null);       // { feito, total } durante a busca
   const vivo = useRef(true);
   const inflight = useRef(false);               // já existe uma busca/poll rodando?
@@ -108,7 +113,7 @@ export function Logistica({ onBack }) {
   async function concluirPedido(p) {
     setActing(true);
     const payload = { tipo: 'pedido', conta: p.conta, id: p.id };
-    try { const r = await api.logisticaConcluir(payload); if (r && r.data) setData(r.data); setUndo({ label: 'Pedido #' + p.numero, payload }); setModal(null); }
+    try { const r = await api.logisticaConcluir(payload); if (r && r.data) setData(r.data); setUndo({ label: 'Pedido #' + p.numero, payload }); setModal(null); setModalPed(null); }
     catch (e) { toast(e.message, 'err'); } finally { setActing(false); }
   }
   async function baixarPdf(p, tipo) {
@@ -133,6 +138,10 @@ export function Logistica({ onBack }) {
     if (!undo) return; setActing(true);
     try { const r = await api.logisticaDesfazer(undo.payload); if (r && r.data) setData(r.data); setUndo(null); }
     catch (e) { toast(e.message, 'err'); } finally { setActing(false); }
+  }
+  function carregarAtendidas(force) {
+    setAtendLoading(true);
+    api.logisticaAtendidas(15, force).then((r) => { if (vivo.current) setAtend(r); }).catch((e) => toast(e.message, 'err')).finally(() => { if (vivo.current) setAtendLoading(false); });
   }
 
   const contas = (data && data.contas) || [];
@@ -166,7 +175,17 @@ export function Logistica({ onBack }) {
     pedidos: pedidos.length,
   }), [cores, pedidos]);
 
-  const ped = modal != null ? pedidoById.get(modal) : null;
+  const atendFiltradas = useMemo(() => {
+    if (!atend) return [];
+    const q = buscaAtend.trim().toLowerCase();
+    return atend.atendidas.filter((p) => {
+      if (loja !== 'todas' && p.conta !== loja) return false;
+      if (!q) return true;
+      return String(p.numero).toLowerCase().includes(q) || (p.cliente || '').toLowerCase().includes(q);
+    });
+  }, [atend, buscaAtend, loja]);
+
+  const ped = modalPed || (modal != null ? pedidoById.get(modal) : null);
 
   return (
     <>
@@ -183,6 +202,16 @@ export function Logistica({ onBack }) {
         </div>
       </div>
 
+      {/* fonte: a separar x atendidas */}
+      <div style={{ display: 'inline-flex', gap: 4, background: 'var(--surface-2,#f1f3f8)', border: '1px solid var(--line)', borderRadius: 12, padding: 4, marginBottom: 14, marginRight: 10 }}>
+        {[['separar', 'A separar'], ['atendidas', 'Atendidas']].map(([k, t]) => (
+          <button key={k} onClick={() => { setFonte(k); if (k === 'atendidas' && !atend) carregarAtendidas(false); }}
+            style={{ padding: '8px 18px', borderRadius: 9, border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 700,
+              background: fonte === k ? 'var(--ink)' : 'transparent', color: fonte === k ? 'var(--surface,#fff)' : 'var(--ink-soft)' }}>{t}</button>
+        ))}
+      </div>
+
+      {fonte === 'separar' && (<>
       {/* abas */}
       <div style={{ display: 'inline-flex', gap: 4, background: 'var(--surface-2,#f1f3f8)', border: '1px solid var(--line)', borderRadius: 12, padding: 4, marginBottom: 14 }}>
         {[['cor', 'Por cor'], ['pedido', 'Por pedido']].map(([k, t]) => (
@@ -331,9 +360,49 @@ export function Logistica({ onBack }) {
           </div>
       )}
 
+      </>)}
+
+      {/* ===== ATENDIDAS (reimpressão) ===== */}
+      {fonte === 'atendidas' && (
+        <div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
+            <input value={buscaAtend} onChange={(e) => setBuscaAtend(e.target.value)} placeholder="Buscar por nº do pedido ou cliente…"
+              style={{ flex: 1, minWidth: 220, height: 40, padding: '0 12px', border: '1px solid var(--line)', borderRadius: 9, fontSize: 14 }} />
+            <button className="btn btn-ghost btn-sm" onClick={() => carregarAtendidas(true)} disabled={atendLoading}><Ic name="refresh" />{atendLoading ? 'Buscando…' : 'Atualizar'}</button>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+            {[{ id: 'todas', nome: 'Todas' }, ...((atend && atend.contas) || [])].map((c) => {
+              const on = loja === c.id;
+              return (
+                <button key={c.id} onClick={() => setLoja(c.id)}
+                  style={{ padding: '7px 14px', borderRadius: 999, border: '1px solid ' + (on ? 'var(--ink)' : 'var(--line)'), background: on ? 'var(--ink)' : 'var(--surface,#fff)', color: on ? 'var(--surface,#fff)' : 'var(--ink-soft)', fontSize: 13, cursor: 'pointer' }}>{c.nome}</button>
+              );
+            })}
+          </div>
+          {atendLoading && !atend && <div className="empty"><div className="ic"><Ic name="refresh" /></div><h3>Buscando atendidas…</h3></div>}
+          {atend && (
+            atendFiltradas.length === 0
+              ? <div className="empty"><div className="ic"><Ic name="layers" /></div><h3>Nada encontrado</h3><p>Nenhuma atendida nos últimos {atend.dias} dias{buscaAtend ? ' para essa busca' : ''}.</p></div>
+              : <div className="panel" style={{ padding: 0, overflow: 'hidden' }}>
+                {atendFiltradas.map((p) => { const cl = contaCls(p.conta); return (
+                  <div key={p.conta + p.id} onClick={() => setModalPed(p)}
+                    style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', borderBottom: '1px solid var(--line)', cursor: 'pointer' }}>
+                    <span style={{ fontFamily: 'var(--mono)', fontSize: 13, color: 'var(--ink-soft)', minWidth: 68 }}>#{p.numero}</span>
+                    <span style={{ flex: 1, fontWeight: 600, fontSize: 14, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.cliente || '—'}</span>
+                    <span style={{ fontSize: 10.5, padding: '2px 7px', borderRadius: 999, fontWeight: 600, background: cl.bg, color: cl.fg }}>{p.contaNome}</span>
+                    {p.data && <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{fmtData(p.data)}</span>}
+                    <span style={{ color: 'var(--ink-faint,#94a3b8)' }}>›</span>
+                  </div>
+                ); })}
+              </div>
+          )}
+          <p style={{ fontSize: 12.5, color: 'var(--ink-faint,#94a3b8)', marginTop: 12 }}>Pedidos Atendidos dos últimos {atend ? atend.dias : 15} dias. Clique num pedido para reimprimir nota/etiqueta.</p>
+        </div>
+      )}
+
       {/* ===== MODAL ===== */}
       {ped && (
-        <div onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null); }}
+        <div onMouseDown={(e) => { if (e.target === e.currentTarget) { setModal(null); setModalPed(null); } }}
           style={{ position: 'fixed', inset: 0, background: 'rgba(16,30,55,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}>
           <div className="panel" style={{ background: 'var(--surface,#fff)', maxWidth: 480, width: '100%', maxHeight: '86vh', display: 'flex', flexDirection: 'column' }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, padding: '16px 18px', borderBottom: '1px solid var(--line)' }}>
@@ -348,16 +417,18 @@ export function Logistica({ onBack }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, padding: '4px 0' }}><span style={{ color: 'var(--ink-soft)' }}>Loja</span><span>{ped.contaNome}</span></div>
               {ped.data && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, padding: '4px 0' }}><span style={{ color: 'var(--ink-soft)' }}>Data do pedido</span><span>{fmtData(ped.data)}</span></div>}
               {ped.numeroLoja && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, padding: '4px 0' }}><span style={{ color: 'var(--ink-soft)' }}>Nº na loja</span><span style={{ fontFamily: 'var(--mono)' }}>{ped.numeroLoja}</span></div>}
-              <div style={{ marginTop: 12, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-                {ped.itens.map((it, i) => (
-                  <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 14, padding: '6px 0' }}>
-                    <span style={{ color: it.filamento ? 'var(--ink)' : 'var(--ink-soft)', fontWeight: it.filamento ? 600 : 400 }}>
-                      {it.filamento && <span style={{ color: '#0f6e56' }}>● </span>}{it.nome || '—'}
-                    </span>
-                    <span style={{ fontWeight: 700, fontFamily: 'var(--mono)', whiteSpace: 'nowrap' }}>×{it.qtd}</span>
-                  </div>
-                ))}
-              </div>
+              {ped.itens && ped.itens.length > 0 && (
+                <div style={{ marginTop: 12, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+                  {ped.itens.map((it, i) => (
+                    <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 14, padding: '6px 0' }}>
+                      <span style={{ color: it.filamento ? 'var(--ink)' : 'var(--ink-soft)', fontWeight: it.filamento ? 600 : 400 }}>
+                        {it.filamento && <span style={{ color: '#0f6e56' }}>● </span>}{it.nome || '—'}
+                      </span>
+                      <span style={{ fontWeight: 700, fontFamily: 'var(--mono)', whiteSpace: 'nowrap' }}>×{it.qtd}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
             <div style={{ padding: '12px 18px', borderTop: '1px solid var(--line)' }}>
               <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-faint,#94a3b8)', marginBottom: 8 }}>Expedição</div>
@@ -372,8 +443,8 @@ export function Logistica({ onBack }) {
               </div>
             </div>
             <div style={{ padding: '12px 18px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-              <button className="btn btn-ghost" onClick={() => setModal(null)}>Fechar</button>
-              <button className="btn btn-primary" disabled={acting} onClick={() => concluirPedido(ped)}><Ic name="check" />Concluir pedido</button>
+              <button className="btn btn-ghost" onClick={() => { setModal(null); setModalPed(null); }}>Fechar</button>
+              {ped.situacaoId !== 9 && <button className="btn btn-primary" disabled={acting} onClick={() => concluirPedido(ped)}><Ic name="check" />Concluir pedido</button>}
             </div>
           </div>
         </div>

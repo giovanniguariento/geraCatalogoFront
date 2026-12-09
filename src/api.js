@@ -133,6 +133,7 @@ export const api = {
   logisticaCorAdd: (nome) => req('/logistica/cores', { method: 'POST', body: JSON.stringify({ nome }) }),
   logisticaCorRemover: (nome) => req('/logistica/cores/remover', { method: 'POST', body: JSON.stringify({ nome }) }),
   logisticaSituacoes: () => req('/logistica/situacoes'),
+  logisticaAtendidas: (dias, force) => req('/logistica/atendidas?dias=' + (dias || 15) + (force ? '&force=1' : '')),
   logisticaExpedicaoPdf: async (conta, id, tipo) => {
     const headers = {};
     if (KEY) headers['x-api-key'] = KEY;
