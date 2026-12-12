@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { Ic } from '../icons.jsx';
 import { toast } from './Toasts.jsx';
 
-const SIT = { 15: { txt: 'Em aberto', cls: { bg: '#fdecec', fg: '#c0322b' } }, 6: { txt: 'Em andamento', cls: { bg: '#fdf0d9', fg: '#92590b' } } };
+const SIT = { 15: { txt: 'Em aberto', cls: { bg: '#fdecec', fg: '#c0322b' } }, 6: { txt: 'Em andamento', cls: { bg: '#fdf0d9', fg: '#92590b' } }, 9: { txt: 'Atendido', cls: { bg: '#eafaf3', fg: '#0f6e56' } } };
 const sitInfo = (id) => SIT[id] || { txt: 'Situação ' + (id ?? '—'), cls: { bg: 'var(--surface-2,#f1f3f8)', fg: 'var(--ink-soft)' } };
 
 const CONTA_CLS = {
@@ -193,7 +193,7 @@ export function Logistica({ onBack }) {
       <div className="page-head">
         <div>
           <h1>Logística de Filamentos</h1>
-          <p>Pedidos em aberto e em andamento das 3 contas. Veja <b>por cor</b> (pegar o material de uma vez) ou <b>por pedido</b> (separar um a um).</p>
+          <p>Em aberto, em andamento e <b>atendidos do dia</b> das 3 contas. Veja <b>por cor</b> (pegar o material de uma vez) ou <b>por pedido</b> (separar um a um). Os pedidos saem da fila ao clicar em <b>Concluir</b>.</p>
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <button className="btn btn-ghost btn-sm" onClick={abrirCores} title="Cadastrar cores para o reconhecimento"><Ic name="plus" />Cores</button>
@@ -444,7 +444,7 @@ export function Logistica({ onBack }) {
             </div>
             <div style={{ padding: '12px 18px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <button className="btn btn-ghost" onClick={() => { setModal(null); setModalPed(null); }}>Fechar</button>
-              {ped.situacaoId !== 9 && <button className="btn btn-primary" disabled={acting} onClick={() => concluirPedido(ped)}><Ic name="check" />Concluir pedido</button>}
+              {!modalPed && <button className="btn btn-primary" disabled={acting} onClick={() => concluirPedido(ped)}><Ic name="check" />Concluir pedido</button>}
             </div>
           </div>
         </div>
