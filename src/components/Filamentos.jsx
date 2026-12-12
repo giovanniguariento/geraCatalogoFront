@@ -5,6 +5,21 @@ import { toast } from './Toasts.jsx';
 
 const fmtBRL = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
+// Nome limpo pra leitura rápida: tira "filamento", peso, high speed, v3d, premium, diâmetro.
+// Mantém material + cor + acabamento (Velvet, VSilk, HF…).
+function limparNome(nome) {
+  let s = ' ' + String(nome || '').replace(/\s+/g, ' ').trim() + ' ';
+  const RUIDOS = [
+    /\bfilamentos?\b/gi, /\bpremium\b/gi, /\bhigh\s*speed\b/gi, /\bv3\s*d?\b/gi,
+    /\balto\s+teor\s+de\s+pureza\b/gi, /\balta\s+pureza\b/gi,
+    /\b\d+(?:[.,]\d+)?\s*kg\b/gi, /\b\d+(?:[.,]\d+)?\s*g\b/gi, /\b\d+(?:[.,]\d+)?\s*mm\b/gi,
+  ];
+  for (const r of RUIDOS) s = s.replace(r, ' ');
+  s = s.replace(/\s*[-\/|]\s*(?=[-\/|]|$)/g, ' ');
+  s = s.replace(/\s+/g, ' ').replace(/^[\s\-\/|]+|[\s\-\/|]+$/g, '').trim();
+  return s || String(nome || '').trim();
+}
+
 // Estado do saldo: cor e rótulo do "baixo/sem estoque".
 function saldoInfo(saldo) {
   if (saldo == null) return { color: 'var(--ink-faint,#94a3b8)', badge: null };
@@ -369,7 +384,7 @@ function Organizar({ items, onBack, onReordered, onImprimir }) {
                   {it.image ? <img src={it.image} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Ic name="layers" />}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.nome}</div>
+                  <div style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{limparNome(it.nome)}</div>
                   <div style={{ fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--ink-soft)' }}>{it.sku || '—'}</div>
                 </div>
                 <div style={{ textAlign: 'right', flexShrink: 0 }}>
